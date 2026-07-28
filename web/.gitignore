@@ -3,3 +3,5 @@ dist
 .pnpm-store
 .DS_Store
 *.local
+# HTTPS 开发证书(含私钥,禁止入库)
+.cert/

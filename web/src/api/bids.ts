@@ -170,3 +170,116 @@ export const parseApi = {
   updateParse: (id: string, data: { material_text?: string; parsed: any }) =>
     api.put<{ data: { status: string } }>(`/bids/${id}/parse`, data),
 }
+
+
+// ============================================================================
+// 材料管理（4 步向导步骤1/2）
+//
+// 前期标书编制需要 5 类材料：工程量清单 (boq) / 合同条款 (contract) / 技术
+// 规范 (spec) / 可行性研究报告 (feasibility) / 招标文件 (tender)。每类可
+// 重复上传多条；后端按 kind 分组聚合解析，结果落在 bid_jobs.parse_result
+// 的 parsed_by_kind 字段下。
+//
+// 旧 parseApi 保留作为兼容层（仍走老路径 + 单段文本），新代码请直接用
+// materialsApi + parseApiV2。
+// ============================================================================
+
+export type MaterialKind = 'boq' | 'contract' | 'spec' | 'feasibility' | 'tender' | 'other'
+export type MaterialSourceType = 'text' | 'file'
+
+export interface BidMaterial {
+  id: string
+  bid_job_id: string
+  kind: MaterialKind
+  source_type: MaterialSourceType
+  content_text: string
+  file_name?: string
+  file_mime?: string
+  file_size?: number
+  file_hash?: string
+  note?: string
+  status: 'ready' | 'parsing' | 'parsed' | 'failed'
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface MaterialSummary {
+  total: number
+  by_kind: Record<MaterialKind, { count: number; total_chars: number; last_uploaded?: string }>
+}
+
+export const materialsApi = {
+  list: (bidId: string, kind?: MaterialKind) =>
+    api.get<{ data: BidMaterial[]; meta: { count: number } }>(
+      `/bids/${bidId}/materials${kind ? `?kind=${kind}` : ''}`,
+    ),
+
+  get: (bidId: string, materialId: string) =>
+    api.get<{ data: BidMaterial }>(`/bids/${bidId}/materials/${materialId}`),
+
+  create: (
+    bidId: string,
+    data: {
+      kind: MaterialKind
+      source_type?: MaterialSourceType
+      content_text: string
+      file_name?: string
+      file_mime?: string
+      file_size?: number
+      file_hash?: string
+      note?: string
+    },
+  ) =>
+    api.post<{ data: BidMaterial }>(`/bids/${bidId}/materials`, {
+      source_type: data.source_type ?? 'text',
+      ...data,
+    }),
+
+  update: (
+    bidId: string,
+    materialId: string,
+    data: { content_text?: string; note?: string; status?: 'ready' | 'parsed' | 'failed' },
+  ) => api.put<{ data: BidMaterial }>(`/bids/${bidId}/materials/${materialId}`, data),
+
+  delete: (bidId: string, materialId: string) =>
+    api.delete<{ data: BidMaterial }>(`/bids/${bidId}/materials/${materialId}`),
+
+  summary: (bidId: string) =>
+    api.get<{ data: MaterialSummary }>(`/bids/${bidId}/materials/summary`),
+}
+
+// parseApiV2：调 POST /bids/:id/parse-materials，按 bid_materials 各类汇总
+// 解析，返回 { parsed_by_kind: { tender: {...}, boq: {...}, ... } }。
+export const parseApiV2 = {
+  // 触发解析：把当前所有 bid_materials 按类别传给 router-svc，结果写回
+  // bid_jobs.parse_result.parsed_by_kind。
+  parse: (bidId: string) =>
+    api.post<{
+      data: {
+        material_text: string
+        parsed: any
+        parsed_by_kind: Record<MaterialKind, any>
+      }
+    }>(`/bids/${bidId}/parse-materials`, {}),
+
+  // 读取已有解析结果（聚合视图 + tender 兼容字段）。
+  get: (bidId: string) =>
+    api.get<{
+      data: {
+        material_text: string
+        parsed: any
+        parsed_by_kind?: Record<MaterialKind, any>
+      }
+    }>(`/bids/${bidId}/parse`),
+
+  // 仅保存解析结果（不修改材料）。旧接口兼容：同时写 material_text 与 parsed。
+  update: (
+    bidId: string,
+    data: {
+      material_text?: string
+      parsed: any
+      parsed_by_kind?: Record<MaterialKind, any>
+    },
+  ) => api.put<{ data: { status: string } }>(`/bids/${bidId}/parse`, data),
+}

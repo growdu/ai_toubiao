@@ -72,6 +72,9 @@ func (h *Handlers) Routes() http.Handler {
 			if h.ChapterPool != nil {
 				ch := &ChapterHandlers{Pool: h.ChapterPool, Log: h.Log, Enqueuer: h.Enqueuer}
 				ch.ChapterRoutes(r)
+				// 多类别材料 (bid_materials) CRUD + 解析入口
+				mh := &MaterialHandlers{Pool: h.ChapterPool, Log: h.Log, RouterURL: h.RouterURL}
+				mh.MaterialRoutes(r)
 			}
 		})
 	})

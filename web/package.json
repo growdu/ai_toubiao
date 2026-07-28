@@ -19,10 +19,13 @@
     "@types/dompurify": "^3.0.5",
     "axios": "^1.7.7",
     "dompurify": "^3.4.11",
+    "mammoth": "^1.8.0",
     "marked": "^18.0.5",
+    "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2",
+    "xlsx": "^0.18.5",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
