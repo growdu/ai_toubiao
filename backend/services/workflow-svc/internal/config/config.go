@@ -25,7 +25,7 @@ func Load() (*Config, error) {
 		HTTPAddr:       getEnv("HTTP_ADDR", ":9083"),
 		DSN:            getEnv("DB_DSN", "postgres://postgres:postgres@localhost:5432/bidwriter?sslmode=disable"),
 		RedisAddr:      getEnv("REDIS_ADDR", "localhost:6379"),
-		RouterURL:      getEnv("ROUTER_URL", "http://localhost:8083"),
+		RouterURL:      getEnv("ROUTER_URL", "http://localhost:8085"),
 		KnowledgeURL:   getEnv("KNOWLEDGE_URL", "http://localhost:8086"),
 		DocumentURL:    getEnv("DOCUMENT_URL", "http://localhost:8082"),
 		AuditURL:       getEnv("AUDIT_URL", "http://localhost:8087"),

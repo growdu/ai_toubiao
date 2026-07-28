@@ -40,7 +40,7 @@ export JWT_SECRET
 export PROJECT_SVC_URL="http://localhost:8081"
 export DOCUMENT_SVC_URL="http://localhost:8082"
 export WORKFLOW_SVC_URL="http://localhost:8083"
-export ROUTER_URL="http://localhost:8083"
+export ROUTER_URL="http://localhost:8085"
 export KNOWLEDGE_URL="http://localhost:8086"
 export DOCUMENT_URL="http://localhost:8082"
 export AUDIT_URL="http://localhost:8095"
@@ -56,6 +56,11 @@ export TEMPLATE_STORAGE_KIND="minio"
 export TEMPLATE_MINIO_BUCKET="templates"
 export ALLOW_MOCK_PROVIDER="true"
 export AUTH_REQUIRED="false"   # router-svc dev: don't enforce JWT
+# Map ANTHROPIC_AUTH_TOKEN -> ANTHROPIC_API_KEY so router-svc registers the
+# anthropic provider (buildRegistry reads ANTHROPIC_API_KEY).
+export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-${ANTHROPIC_AUTH_TOKEN}}"
+# Load the canonical route table so rfp_parse -> anthropic (not mock defaults).
+export ROUTES_CONFIG_PATH="${ROOT}/services/router-svc/configs/routes.yaml"
 # (router-svc uses DATABASE_URL not DB_DSN)
 
 start_service() {

@@ -172,6 +172,9 @@ func (h *Handlers) Embed(w http.ResponseWriter, r *http.Request) {
 		if p == nil {
 			continue
 		}
+		if name == "mock" {
+			continue // mock returns deterministic fake vectors; never serve real embed requests
+		}
 		out, err := p.Embed(r.Context(), provider.EmbeddingInput{
 			Model:  model,
 			Texts:  req.Texts,

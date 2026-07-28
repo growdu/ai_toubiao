@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **材料解析抽取为空**：4 步向导"审核解析结果"页报"AI 未抽取到结构化字段"。根因为链式配置/代码缺陷：① `workflow-svc` 的 `ROUTER_URL` 默认指向自身 (8083) 而非 router-svc (8085)，`callParserForKind` 请求打到自身返回 404；② router-svc 未加载 `configs/routes.yaml`（相对路径在 `backend/` 下找不到），回退全 mock 的 `DefaultRoutes`；③ `ANTHROPIC_API_KEY` 未从 `ANTHROPIC_AUTH_TOKEN` 映射，anthropic provider 未注册；④ `callParserForKind` 发送的 task `rfp_parse_<kind>` 与路由表精确项 `rfp_parse` 不匹配。修复：`material_handlers.go` task 改为 `rfp_parse`；`config.go` 默认 `ROUTER_URL` 改为 8085；`start-services.sh` 修正 `ROUTER_URL` 并补 `ROUTES_CONFIG_PATH` 与 `ANTHROPIC_API_KEY` 映射。
+- **大纲生成失败**：`outline_generate` 路由 primary 为 deepseek、fallback 为 openai，在仅配置 anthropic 的环境下两者均未注册导致 502。修复：`routes.yaml` 为 `outline_generate` 追加 anthropic 作为末位 fallback（router 跳过未注册 provider 后落到 anthropic），保留 deepseek 优先的成本意图。
+
 ### Added
 - Initial project setup
 - Documentation structure (docs/ with mkdocs)
