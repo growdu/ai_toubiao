@@ -158,6 +158,18 @@ func buildRegistry(cfg config.Config) provider.Registry {
 		)
 	}
 
+	// MiniMax embeddings (embo-01, 1536-dim; non-OpenAI /v1/embeddings API).
+	// Reuses the same MiniMax credentials that back the anthropic provider.
+	embKey := os.Getenv("ANTHROPIC_API_KEY")
+	if embKey == "" {
+		embKey = os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	}
+	if embKey != "" {
+		providers["minimax-embed"] = provider.NewMiniMaxEmbedProvider(
+			embKey, os.Getenv("ANTHROPIC_BASE_URL"), "embo-01",
+		)
+	}
+
 	// OpenAI
 	if key := os.Getenv("OPENAI_API_KEY"); key != "" {
 		baseURL := os.Getenv("OPENAI_BASE_URL")

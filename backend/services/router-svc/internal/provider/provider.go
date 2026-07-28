@@ -81,6 +81,7 @@ type EmbeddingInput struct {
 	Model  string
 	Texts  []string
 	Format string // "float" or "base64", default "float"
+	Type   string // embedding purpose, e.g. "db" (store) or "query" (search); provider-specific
 }
 
 // EmbeddingOutput is the response from an embedding provider.
