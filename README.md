@@ -1,5 +1,9 @@
 # ai_toubiao · AI 标书自动生成系统
 
+[![CI](https://github.com/growdu/ai_toubiao/actions/workflows/ci.yml/badge.svg)](https://github.com/growdu/ai_toubiao/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-gh--pages-blue)](https://growdu.github.io/ai_toubiao/)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
 > 本仓库承载 **AI 标书自动生成系统** 的产品调研、需求分析、架构设计与后端/前端实现代码。
 
 📘 **在线文档（GitHub Pages）**：<https://growdu.github.io/ai_toubiao/>

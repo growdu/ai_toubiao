@@ -5,6 +5,21 @@ Each item should be a single, actionable path forward — not a dump.
 
 ---
 
+## Index of resolutions
+
+The entries below are still kept as **historical runbooks** (the bug,
+how it was diagnosed, how it was reproduced), but every entry currently
+in this file has a shipped fix in the repo. Use this index to jump to
+the section that matters.
+
+| # | Title | First seen | Status | Resolution |
+|---|-------|-----------:|:------:|------------|
+| 1 | CI workflow red on `main`            | 2026-07-01 | ✅ Fixed | `bf859f3` |
+| 2 | Login 500 after valid credentials     | 2026-07-14 | ✅ Fixed | `ensure_pg_login` preflight in `start-stack.sh` |
+| 3 | External PG scanner flips login to 500 | 2026-07-15 | ✅ Fixed | `start-pg.sh` binds PG to `127.0.0.1` only |
+
+---
+
 ## CI workflow red on `main` — predates 2026-07-01
 
 **Status:** ✅ **Fixed (2026-07-28).** `markdown-lint` and `mermaid-lint`
@@ -111,6 +126,12 @@ the run history via `GET /repos/:owner/:repo/actions/runs?per_page=20`.
 
 ## Login returns `500 Internal Server Error` despite valid credentials
 
+**Status:** ✅ **Fixed (2026-07-14).** `ensure_pg_login` preflight in
+`backend/scripts/start-stack.sh` self-heals a `postgres NOLOGIN` role on
+every stack start; if the TCP-side ALTER fails it falls back to a single-
+user `postgres --single` run inside a sidecar. End-to-end verification
+recipe is in `docs/user-guide.md` § 8.1 / 8.2.
+
 **Symptom.** POST `/api/v1/auth/login` returns
 `{"error":{"code":"INTERNAL_ERROR","message":"服务器内部错误"}}` for users
 that exist in the DB. Wrong passwords correctly return `401 UNAUTHORIZED`
@@ -178,6 +199,13 @@ verification is the curl sequence listed in `docs/user-guide.md` §
 ---
 
 ## External Postgres scanner breaks `/auth/login` via `ALTER ROLE … NOLOGIN`
+
+**Status:** ✅ **Fixed (2026-07-15).** `backend/scripts/start-pg.sh`
+recreates `bidwriter-pg-test` with `-p 127.0.0.1:5434:5432`, which closes
+the public-internet path the scanner was exploiting; `docker-compose.yml`
+carries the same `127.0.0.1` bind plus a SECURITY NOTE flagging that Redis
+6379 and MinIO 9000/9001 still bind to `0.0.0.0`. `ensure_pg_login` keeps
+self-healing any residual drift.
 
 **Symptom.** `/auth/login` returns `500 INTERNAL_ERROR` after working for a
 while. `start-stack.sh restart` self-heals via `ensure_pg_login`, but the
