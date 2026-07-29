@@ -119,6 +119,62 @@ CREATE INDEX idx_bid_job_events_job ON bid_job_events(bid_job_id);
 CREATE INDEX idx_bid_job_events_created ON bid_job_events(created_at DESC);
 ```
 
+### bid_materials
+
+多类别标书材料表，对应前端“4 步标书向导”中的 5 类原始输入：
+
+| kind | 含义 | 例子 |
+|------|---------|------|
+| `boq` | 工程量清单（Bill of Quantities） | `附件-项目-XX-工程量清单.xls` |
+| `contract` | 合同条款 | `附件-XX-合同条款.docx` |
+| `spec` | 技术规范 | `附件-XX-技术规范.zip` |
+| `feasibility` | 可行性研究报告 | `附件-XX-可行性研究报告.pdf` |
+| `tender` | 招标文件（RFP）—— 4 步向导主入口 | `招标文件.docx` |
+| `other` | 兑底（不适合上面任一类别时用） | / |
+
+每条记录可独立上传（同一 kind 下可重复），解析时按 kind 维度并行调用 router-svc，
+结果合并写入 `bid_jobs.parse_result.parsed_by_kind`；老字段 `material_text` 依然保留以保证后续导出链路。
+
+```sql
+CREATE TABLE bid_materials (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id       UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    bid_job_id      UUID NOT NULL REFERENCES bid_jobs(id) ON DELETE CASCADE,
+    kind            TEXT NOT NULL DEFAULT 'tender'
+                       CHECK (kind IN ('boq','contract','spec','feasibility','tender','other')),
+    source_type     TEXT NOT NULL DEFAULT 'text'
+                       CHECK (source_type IN ('text','file')),
+    content_text    TEXT NOT NULL DEFAULT '',
+    file_name       TEXT,
+    file_mime       TEXT,
+    file_size       BIGINT,
+    file_hash       CHAR(64),
+    uploaded_by     UUID REFERENCES users(id),
+    note            TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'ready'
+                       CHECK (status IN ('ready','parsing','parsed','failed')),
+    deleted_at      TIMESTAMPTZ,
+    version         INT NOT NULL DEFAULT 1,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_bid_materials_bid       ON bid_materials(bid_job_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_bid_materials_bid_kind  ON bid_materials(bid_job_id, kind) WHERE deleted_at IS NULL;
+CREATE INDEX idx_bid_materials_tenant    ON bid_materials(tenant_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_bid_materials_uploader ON bid_materials(uploaded_by) WHERE deleted_at IS NULL;
+```
+
+API 入口在 workflow-svc （`material_handlers.go`）：
+
+- `GET  /api/v1/bids/{id}/materials/`           列出本标几的所有材料
+- `POST /api/v1/bids/{id}/materials/`           创建（text 或 file）
+- `GET  /api/v1/bids/{id}/materials/{materialId}`
+- `PUT  /api/v1/bids/{id}/materials/{materialId}`
+- `DEL  /api/v1/bids/{id}/materials/{materialId}`
+- `GET  /api/v1/bids/{id}/materials/summary`   按 kind 聚合
+- `POST /api/v1/bids/{id}/parse-materials`     并行调 router-svc，写入 parse_result
+
 ## 2.3 章节相关表
 
 ### chapter_specs

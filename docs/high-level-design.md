@@ -203,6 +203,27 @@
 [客户端] 下载 docx / pdf
 ```
 
+#### 2.2.1.1 4 步标书向导（前端交互）
+
+近期发布的前端重构把上图“用户提交 → 标书生成”拆成 4 步，每个在回路上
+都能被人在回路点接住，避免 LLM 一次性走完全链路。
+
+| Step | 名称 | 产出 | 接住点 | 后端接口 |
+|------|------|--------|--------|----------------|
+| 1 | 创建项目 + 选择标书 | `bid_jobs` 初始化（status=pending） | / | `POST /api/v1/bids` |
+| 2 | 上传 5 类原始材料 | `bid_materials` 多条记录（按 kind 聚合） | / | `POST /api/v1/bids/{id}/materials/` |
+| 3 | 解析 + 生成大纲 | `bid_jobs.parse_result`（含 `parsed_by_kind`） + `chapter_specs` | “核对解析结果 / 大纲” | `POST /api/v1/bids/{id}/parse-materials` + LLM `outline_generate` |
+| 4 | 人工审核 + 保存 | `chapter_contents`、`chapter_specs`、`bid_jobs.status=awaiting_review` | “章节人工审核闭环” | `PUT /api/v1/bids/{id}/chapters/*` + `POST .../chapters/{cid}/reject` |
+
+Step 4 以后才进入 2.2.1 中的 Orchestrator 下游（Writer 队列 → 审计 → 组装 → 下载）。
+
+代码块：
+
+- 后端 — `backend/services/workflow-svc/internal/api/material_handlers.go`
+  - `backend/migrations/00015_bid_materials.up.sql`
+- 前端 — `web/src/pages/bids/WizardSteps.tsx`
+  - `web/src/api/bids.ts` （多类别材料客户端）
+
 ### 2.2.2 单章节内部数据流（重点）
 
 ```
