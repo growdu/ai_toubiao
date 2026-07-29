@@ -3,7 +3,7 @@
 > doc-gen 模块的 HTTP 服务入口，与 bidgen CLI 共享同一 Pipeline 内核。
 > 供 workflow-svc 和 api-gateway 调用，实现标书生成的服务化集成。
 
-*最后更新：2026-07-07*
+_最后更新：2026-07-07_
 
 ## 1. 定位
 

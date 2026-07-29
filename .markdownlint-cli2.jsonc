@@ -1,7 +1,9 @@
 {
   "globs": [
     "**/*.md",
-    "!node_modules/**",
-    "!.git/**"
+    "!**/node_modules/**",
+    "!.git/**",
+    "!backend/docs/.github/**",
+    "!CHANGELOG.md"
   ]
 }

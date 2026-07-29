@@ -17,7 +17,7 @@
 
 抽象概念              实证位置（yibiao）                              关键文件
 ─────────────────────────────────────────────────────────────────────────────
-RFP Parser Agent       Step02 招标文件解析（三档）                    electron/services/opencode/* + doc2markdown/
+RFP Parser Agent       Step02 招标文件解析（三档）                    electron/services/opencode/*+ doc2markdown/
 Requirement Decomposer Step03 大纲生成                                features/technical-plan/ + technical_plan_outline_nodes
 Knowledge Retrieval    知识库（"你不需要 RAG"哲学）                  features/knowledge-base/ + knowledge_* 表
 Multi-Writer Agents    Step05 正文生成（6290 行状态机）               electron/services/contentGenerationTask.cjs
@@ -52,11 +52,11 @@ yibiao 实证锚点：
 
 RFP 本质包含：
 
-* 技术要求
-* 商务要求
-* 合规要求
-* 打分规则
-* 禁止项
+- 技术要求
+- 商务要求
+- 合规要求
+- 打分规则
+- 禁止项
 
 yibiao 实证锚点：
 - 技术方案 meta 表 50+ 列，从招标文件 Markdown 抽取的字段包括：项目名、采购方、标段、
@@ -68,14 +68,14 @@ yibiao 实证锚点：
 
 ## 2. 输出不是"文本"，而是：
 
-* 响应矩阵（Response Matrix）
-* 证据链（Evidence Chain）
-* 标书章节结构（Bid Structure）
+- 响应矩阵（Response Matrix）
+- 证据链（Evidence Chain）
+- 标书章节结构（Bid Structure）
 
 yibiao 实证锚点：
 - 响应矩阵 → 废标项检查（rejection_check_* 三类并发：废标/错别字/逻辑谬误）
 - 证据链 → knowledge_* 文档库 + global_fact_groups 跨章节事实聚合
-- 章节结构 → technical_plan_outline_nodes（树形，level+parentId+order）+ 
+- 章节结构 → technical_plan_outline_nodes（树形，level+parentId+order）+
   technical_plan_content_sections（按状态：pending/done/failed）
 
 ---
@@ -148,9 +148,9 @@ yibiao 实证补充：所有 Agent 任务都在主进程后台跑（taskService.
 
 ### 输入处理
 
-* PDF parsing（layout-aware）
-* OCR（扫描件）
-* docx结构抽取
+- PDF parsing（layout-aware）
+- OCR（扫描件）
+- docx结构抽取
 
 yibiao 实证锚点 — **三档解析策略**（Step02 招标文件解析）：
 ```
@@ -237,9 +237,9 @@ requirements[]
 
 ## 关键能力
 
-* 任务拆解
-* 优先级排序
-* 依赖分析
+- 任务拆解
+- 优先级排序
+- 依赖分析
 
 yibiao 实证锚点 — Step03 大纲生成 + technical_plan_outline_nodes 表：
 ```sql
@@ -267,29 +267,29 @@ CREATE INDEX idx_outline_level ON outline_nodes(level);
 
 ## 输入
 
-* task
-* requirement context
+- task
+- requirement context
 
 ## 检索内容
 
-* 历史标书
-* 公司资质
-* 技术文档
-* 成功案例
+- 历史标书
+- 公司资质
+- 技术文档
+- 成功案例
 
 ## 技术实现
 
 ### 向量检索
 
-* embedding
-* top-k retrieval
+- embedding
+- top-k retrieval
 
 ### 关键增强
 
 #### hybrid retrieval：
 
-* keyword search（BM25）
-* semantic search（embedding）
+- keyword search（BM25）
+- semantic search（embedding）
 
 ## 输出
 
@@ -331,25 +331,25 @@ yibiao 实证锚点 — **设计哲学："你不需要 RAG"**：
 
 输出：
 
-* 技术方案
-* 架构设计
-* 实施方案
+- 技术方案
+- 架构设计
+- 实施方案
 
 ### ② 商务标写作 Agent
 
 输出：
 
-* 公司介绍
-* 项目经验
-* 资源能力
+- 公司介绍
+- 项目经验
+- 资源能力
 
 ### ③ 合规标 Agent
 
 输出：
 
-* 响应表
-* 条款对照
-* 合规说明
+- 响应表
+- 条款对照
+- 合规说明
 
 ## 写作方式（关键）
 
@@ -366,9 +366,9 @@ yibiao 实证锚点 — **设计哲学："你不需要 RAG"**：
 
 必须满足：
 
-* 只能基于 evidence
-* 不允许编造
-* 必须结构化输出
+- 只能基于 evidence
+- 不允许编造
+- 必须结构化输出
 
 ## 输出示例：
 
@@ -427,18 +427,18 @@ image 并发                         = 2
 
 ### 1. 事实一致性
 
-* 是否虚构资质？
-* 是否引用不存在案例？
+- 是否虚构资质？
+- 是否引用不存在案例？
 
 ### 2. 跨章节一致性
 
-* 技术参数是否冲突
-* 商务承诺是否矛盾
+- 技术参数是否冲突
+- 商务承诺是否矛盾
 
 ### 3. 合规检查
 
-* 是否满足强制条款
-* 是否遗漏必填项
+- 是否满足强制条款
+- 是否遗漏必填项
 
 ## 输出：
 
@@ -641,8 +641,8 @@ knowledge-base               scope-exclusive  按 documentId 加锁（旧式未�
 
 RFP通常：
 
-* 200~1000页
-* 非结构化
+- 200~1000页
+- 非结构化
 
 👉 难点是"语义切块"
 
@@ -656,9 +656,9 @@ yibiao 实证：
 
 例如：
 
-* 技术说 A 架构
-* 商务说 B 成本
-* 合规说 C 承诺
+- 技术说 A 架构
+- 商务说 B 成本
+- 合规说 C 承诺
 
 必须统一
 
@@ -692,9 +692,9 @@ repairJsonResponse() 局部修补（不重发完整大文本）
 
 ## 4. 行业差异极大
 
-* IT标书
-* 政府采购
-* EPC工程
+- IT标书
+- 政府采购
+- EPC工程
 
 结构完全不同
 
@@ -711,15 +711,15 @@ yibiao 实证 — 模板系统（export-format，2523 行）：
 
 ### 第一阶段（1-2周）
 
-* RFP解析 + 章节拆解
+- RFP解析 + 章节拆解
 
 ### 第二阶段（2-4周）
 
-* RAG知识库 + 自动写章节
+- RAG知识库 + 自动写章节
 
 ### 第三阶段（4-6周）
 
-* 多Agent + 校验系统
+- 多Agent + 校验系统
 
 ## 不建议一开始做：
 

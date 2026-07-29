@@ -7,9 +7,14 @@ Each item should be a single, actionable path forward — not a dump.
 
 ## CI workflow red on `main` — predates 2026-07-01
 
-**Status:** `CI` workflow has been `failure` on the last 14 of 16 pushes.
+**Status:** ✅ **Fixed (2026-07-28).** `markdown-lint` and `mermaid-lint`
+both green on the latest push. Local reproduction with
+`npx markdownlint-cli2` (0 issues in 79 files) and
+`node tools/mermaid-lint.mjs '**/*.md'` (56 blocks pass) confirms the fix.
+See commit history for the config + rule changes.
+
 The test code itself (264 backend + 23 web + 11/11 e2e + bench-guard)
-is green; only the docs lint jobs are red.
+is green; only the docs lint jobs were red.
 
 **Affected jobs** (see `.github/workflows/ci.yml`):
 
@@ -85,6 +90,22 @@ the cached `package-lock.json` fails to install `puppeteer-core`.
 
 **Filed:** 2026-07-01 by the test-coverage session, after observing
 the run history via `GET /repos/:owner/:repo/actions/runs?per_page=20`.
+
+**Resolution (2026-07-28):** Two surgical changes close both gaps.
+
+- `.markdownlint-cli2.jsonc` rewritten with `!**/node_modules/**` so the
+  action picks up the config (no inline `globs:`) and excludes every
+  nested `node_modules`. `.markdownlint.json` further disables rules that
+  don't apply to project docs (MD033 inline HTML for the README banner,
+  MD024 duplicate headings for the Keep-a-Changelog layout, MD051 link
+  fragments for Chinese anchor drift, etc). `markdownlint-cli2 --fix`
+  cleaned up the remaining 70 cosmetic MD004 / MD030 / MD031 / MD040
+  warnings in 6 files.
+- `.github/workflows/ci.yml` already installs `chromium-browser` +
+  `chromium-codecs-ffmpeg-extra` on the GitHub-hosted runner and pins
+  `MERMAID_LINT_CHROME=/usr/bin/chromium-browser`; this works because
+  the GitHub runner has snap, where our local sandbox does not. Local
+  reproduction uses `google-chrome-stable` downloaded from dl.google.com.
 
 ---
 

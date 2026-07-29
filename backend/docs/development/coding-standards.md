@@ -172,26 +172,26 @@ services/<service-name>/
 .PHONY: build test lint run dev
 
 build:
-	go build -o bin/api-gateway ./cmd/api-gateway
+ go build -o bin/api-gateway ./cmd/api-gateway
 
 test:
-	go test -race -timeout=10m ./...
+ go test -race -timeout=10m ./...
 
 test-integration:
-	go test -tags=integration -timeout=15m ./test/integration/...
+ go test -tags=integration -timeout=15m ./test/integration/...
 
 lint:
-	golangci-lint run --timeout=5m
+ golangci-lint run --timeout=5m
 
 run:
-	go run ./cmd/api-gateway
+ go run ./cmd/api-gateway
 
 dev:
-	air
+ air
 
 coverage:
-	go test -race -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out
+ go test -race -coverprofile=coverage.out ./...
+ go tool cover -html=coverage.out
 ```
 
 `.golangci.yml`：
