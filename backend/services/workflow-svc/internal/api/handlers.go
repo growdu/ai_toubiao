@@ -42,6 +42,7 @@ type Handlers struct {
 	Enqueuer     Enqueuer      // optional; nil means transitions don't enqueue tasks
 	ChapterPool  *pgxpool.Pool // optional; enables chapter CRUD endpoints
 	RouterURL    string        // optional; enables material parsing via router-svc
+	DocgenURL    string        // optional; enables POST /bids/{id}/generate-full-bid
 }
 
 func (h *Handlers) Routes() http.Handler {
@@ -73,7 +74,7 @@ func (h *Handlers) Routes() http.Handler {
 				ch := &ChapterHandlers{Pool: h.ChapterPool, Log: h.Log, Enqueuer: h.Enqueuer}
 				ch.ChapterRoutes(r)
 				// 多类别材料 (bid_materials) CRUD + 解析入口
-				mh := &MaterialHandlers{Pool: h.ChapterPool, Log: h.Log, RouterURL: h.RouterURL}
+				mh := &MaterialHandlers{Pool: h.ChapterPool, Log: h.Log, RouterURL: h.RouterURL, DocgenURL: h.DocgenURL}
 				mh.MaterialRoutes(r)
 			}
 		})

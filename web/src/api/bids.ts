@@ -249,6 +249,21 @@ export const materialsApi = {
     api.get<{ data: MaterialSummary }>(`/bids/${bidId}/materials/summary`),
 }
 
+// fullBidApi：整篇生成（备选路径）。workflow-svc 把 bid_materials 落盘到
+// 临时目录后转交 docgen-svc 跑端到端 Pipeline，返回 docgen 的 task_id。
+// 逐章生成走 workflow-svc 自己的队列，两条路互不影响。
+// 拿到 task_id 后用 docgenApi.getTaskStatus 轮询。
+export const fullBidApi = {
+  generate: (
+    bidId: string,
+    opts?: { no_illustrate?: boolean; no_audit?: boolean; concurrency?: number; budget?: number },
+  ) =>
+    api.post<{ data: { task_id: string; status: string; material_dir: string } }>(
+      `/bids/${bidId}/generate-full-bid`,
+      opts ?? {},
+    ),
+}
+
 // parseApiV2：调 POST /bids/:id/parse-materials，按 bid_materials 各类汇总
 // 解析，返回 { parsed_by_kind: { tender: {...}, boq: {...}, ... } }。
 export const parseApiV2 = {

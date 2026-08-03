@@ -57,6 +57,7 @@ services:
       PROJECT_SVC_URL: http://project-svc:8080
       DOCUMENT_SVC_URL: http://document-svc:8080
       WORKFLOW_SVC_URL: http://workflow-svc:8080
+      DOCGEN_SVC_URL: http://docgen-svc:8080
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8080:8080"
@@ -118,6 +119,7 @@ services:
       KNOWLEDGE_URL: http://knowledge-svc:8080
       DOCUMENT_URL: http://document-svc:8080
       AUDIT_URL: http://audit-svc:8080
+      DOCGEN_URL: http://docgen-svc:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -231,6 +233,38 @@ services:
       HTTP_ADDR: ":8080"
     depends_on:
       postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ===========================================================================
+  # docgen-svc — end-to-end bid pipeline (ingest → analyze → plan → generate
+  # → illustrate → audit → assemble). Picked up by api-gateway via
+  # DOCGEN_SVC_URL and by workflow-svc via DOCGEN_URL. Stores task state
+  # in a local SQLite file; uses Asynq + Redis when REDIS_ADDR is set.
+  # ===========================================================================
+  docgen-svc:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_PATH: services/doc-gen
+        SERVICE_NAME: docgen-svc
+    container_name: bidwriter-docgen-svc
+    environment:
+      HTTP_ADDR: ":8080"
+      DOCGEN_DB_PATH: /var/lib/bidwriter/docgen.db
+      REDIS_ADDR: "redis:6379"
+      # LLM: defaults to MiniMax (Anthropic-compatible). Override for other providers.
+      ANTHROPIC_AUTH_TOKEN: ${DOCGEN_ANTHROPIC_AUTH_TOKEN:-}
+      ANTHROPIC_BASE_URL: ${DOCGEN_ANTHROPIC_BASE_URL:-https://api.minimaxi.com/anthropic}
+      ANTHROPIC_MODEL: ${DOCGEN_ANTHROPIC_MODEL:-MiniMax-M3}
+      # Optional: chart rendering tools
+      MMDC_PATH: ${DOCGEN_MMDC_PATH:-}
+      PYTHON_PATH: ${DOCGEN_PYTHON_PATH:-python3}
+    volumes:
+      - ../volumes/storage:/var/lib/bidwriter
+    depends_on:
+      redis:
         condition: service_healthy
     restart: unless-stopped
 

@@ -91,6 +91,7 @@ func run() error {
 		Enqueuer:     api.NewAsynqEnqueuer(asynqClient, pool, log),
 		ChapterPool:  pool,
 		RouterURL:    cfg.RouterURL,
+		DocgenURL:    cfg.DocgenURL,
 	}
 	router := h.Routes()
 	handler := middleware.RequestID(middleware.Recover(log)(middleware.Logger(log)(router)))

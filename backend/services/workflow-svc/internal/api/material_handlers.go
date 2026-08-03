@@ -31,6 +31,7 @@ type MaterialHandlers struct {
 	Pool      *pgxpool.Pool
 	Log       *slog.Logger
 	RouterURL string
+	DocgenURL string // 可选；为空时 /generate-full-bid 返回 503
 }
 
 // MaterialOut 是前端可见的材料 JSON 形状。
@@ -72,6 +73,8 @@ func (h *MaterialHandlers) MaterialRoutes(r chi.Router) {
 	// 单独暴露 summary 与 parse 端点（不挂在 /materials 之下，避免路径冲突）
 	r.Get("/materials/summary", h.summaryMaterials)
 	r.Post("/parse-materials", h.parseMaterialMulti)
+	// 整篇生成（备选路径）：把材料交给 docgen-svc 跑端到端 Pipeline
+	r.Post("/generate-full-bid", h.generateFullBid)
 }
 
 // bidJobIDFromWorkflow 复用了 ChapterHandlers 的同名方法；这里再写一份以避免耦合。

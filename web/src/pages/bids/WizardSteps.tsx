@@ -4,10 +4,12 @@ import {
   bidsApi,
   materialsApi,
   parseApiV2,
+  fullBidApi,
   BidMaterial,
   MaterialKind,
   MaterialSummary,
 } from '../../api/bids'
+import { docgenApi, DocgenTaskStatus } from '../../api/docgen'
 import { BidStepper } from './BidStepper'
 import { Button, TextArea, TextInput } from '../../components/ui'
 import { toast } from '../../lib/toast'
@@ -352,6 +354,37 @@ export function WizardSteps({ bidId }: { bidId: string }) {
     onError: (err: any) => toast.error('推进失败', extractErrMsg(err)),
   })
 
+  // 备选路径：一键生成完整标书。绕过"大纲 → 逐章"流程，直接把已上传
+  // 材料交给 docgen-svc 跑端到端 Pipeline，完成后给出 .docx 下载。
+  // 拿到 task_id 后每 4 秒轮询一次，最多 30 分钟。
+  const [fullBidTaskId, setFullBidTaskId] = useState<string | null>(null)
+  const fullBidMutation = useMutation({
+    mutationFn: async () => {
+      await parseApiV2.update(bidId, {
+        material_text: JSON.stringify(editedByKind.tender || {}),
+        parsed: editedByKind.tender || {},
+        parsed_by_kind: editedByKind,
+      })
+      const res = await fullBidApi.generate(bidId)
+      return res.data.data
+    },
+    onSuccess: (data) => {
+      setFullBidTaskId(data.task_id)
+      toast.success('已提交整篇生成', '生成完成后可直接下载 .docx')
+    },
+    onError: (err: any) => toast.error('整篇生成失败', extractErrMsg(err)),
+  })
+
+  const fullBidStatus = useQuery({
+    queryKey: ['docgen-task', fullBidTaskId],
+    queryFn: async () => (await docgenApi.getTaskStatus(fullBidTaskId!)).data,
+    enabled: !!fullBidTaskId,
+    refetchInterval: (q) => {
+      const s = q.state.data?.status
+      return s === 'done' || s === 'failed' ? false : 4000
+    },
+  })
+
   // ----- 草稿输入处理 -----
   const updateDraft = (kind: MaterialKind, idx: number, patch: Partial<DraftMaterial>) => {
     setDrafts(prev => {
@@ -429,6 +462,9 @@ export function WizardSteps({ bidId }: { bidId: string }) {
             proceeding={proceedMutation.isPending}
             onReparse={() => parseMutation.mutate()}
             reparsing={parseMutation.isPending}
+            onFullBid={() => fullBidMutation.mutate()}
+            fullBidPending={fullBidMutation.isPending}
+            fullBidTask={fullBidStatus.data ?? null}
           />
         )}
       </div>
@@ -758,12 +794,16 @@ interface Step2Props {
   proceeding: boolean
   onReparse: () => void
   reparsing: boolean
+  onFullBid: () => void
+  fullBidPending: boolean
+  fullBidTask: DocgenTaskStatus | null
 }
 
 function Step2Review({
   editedByKind, setEditedByKind, materials,
   onBack, onSave, saving, onProceed, proceeding,
   onReparse, reparsing,
+  onFullBid, fullBidPending, fullBidTask,
 }: Step2Props) {
   const setField = (kind: MaterialKind, key: string, val: any) => {
     setEditedByKind(prev => ({ ...prev, [kind]: { ...prev[kind], [key]: val } }))
@@ -911,6 +951,70 @@ function Step2Review({
           确认并生成大纲 →
         </Button>
       </div>
+
+      {/* 备选路径：跳过"大纲 → 逐章"，直接由 docgen-svc 端到端出整篇 .docx */}
+      <div className="rounded-xl border border-dashed border-ink-200 dark:border-ink-700 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-ink-900 dark:text-white">
+              ⚡ 备选：一键生成完整标书
+            </h3>
+            <p className="text-xs text-ink-500 dark:text-ink-400 mt-1 leading-relaxed">
+              跳过逐章编辑，把全部材料交给 AI 跑完整流程（解析 → 大纲 → 撰写 →
+              配图 → 合规审查 → 排版），直接产出 .docx。耗时较长，适合先要一版初稿的场景。
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={fullBidPending}
+            disabled={fullBidTask?.status === 'pending' || fullBidTask?.status === 'running'}
+            onClick={onFullBid}
+          >
+            开始整篇生成
+          </Button>
+        </div>
+
+        {fullBidTask && (
+          <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 px-3 py-2 text-xs text-ink-600 dark:text-ink-300 flex items-center justify-between gap-3">
+            <span>
+              {fullBidTask.status === 'pending' && '排队中…'}
+              {fullBidTask.status === 'running' && '生成中，可离开页面稍后回来查看…'}
+              {fullBidTask.status === 'done' &&
+                `生成完成${fullBidTask.issues ? `（合规提示 ${fullBidTask.issues} 条）` : ''}`}
+              {fullBidTask.status === 'failed' && `生成失败：${fullBidTask.error || '未知错误'}`}
+            </span>
+            {fullBidTask.status === 'done' && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={async () => {
+                  try {
+                    const { blob, filename } = await docgenApi.download(fullBidTask.id)
+                    triggerDownload(blob, filename)
+                  } catch (err: any) {
+                    toast.error('下载失败', extractErrMsg(err))
+                  }
+                }}
+              >
+                下载 .docx
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   )
+}
+
+/** 把 Blob 存盘：临时 <a download> 点一下就走。 */
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }

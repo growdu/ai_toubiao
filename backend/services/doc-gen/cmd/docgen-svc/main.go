@@ -76,15 +76,20 @@ func newServer() (*Server, error) {
 	}
 
 	// LLM 客户端
+	//
+	// 默认走本机 MiniMax（Anthropic 兼容协议）：base 指向 MiniMax 的
+	// /anthropic 端点，model 用 MiniMax-M3。生产可设 ANTHROPIC_AUTH_TOKEN
+	// + ANTHROPIC_BASE_URL 指向任意 Anthropic 兼容网关（包括真 Anthropic
+	// 或本地 LLM 代理），ANTHROPIC_MODEL 单独覆盖模型名。
 	var client llm.Client
 	if key := os.Getenv("ANTHROPIC_AUTH_TOKEN"); key != "" {
 		base := os.Getenv("ANTHROPIC_BASE_URL")
 		if base == "" {
-			base = "https://api.anthropic.com"
+			base = "https://api.minimaxi.com/anthropic"
 		}
 		model := os.Getenv("ANTHROPIC_MODEL")
 		if model == "" {
-			model = "claude-sonnet-4-20250514"
+			model = "MiniMax-M3"
 		}
 		client = llm.NewAnthropicClient(key, base, model)
 		log.Info("LLM: Anthropic 兼容", "base", base, "model", model)
