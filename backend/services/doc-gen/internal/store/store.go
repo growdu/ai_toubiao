@@ -61,6 +61,11 @@ type Store interface {
 
 	// ---- 审计 ----
 	SaveAuditIssues(ctx context.Context, issues []core.AuditIssue) error
+
+	// ---- 异步任务记录（docgen_tasks） ----
+	SaveTask(ctx context.Context, t *TaskRecord) error
+	UpdateTask(ctx context.Context, t *TaskRecord) error
+	GetTask(ctx context.Context, id string) (*TaskRecord, error)
 }
 
 // PromptVariant 是多臂老虎机的一个臂（Prompt 变体）。

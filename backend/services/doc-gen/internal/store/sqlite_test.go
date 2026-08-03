@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/bidwriter/services/doc-gen/internal/core"
 	"github.com/google/uuid"
@@ -181,5 +182,133 @@ func TestSQLiteStore_BidPackage(t *testing.T) {
 	list, _ := s.ListBidPackages(ctx)
 	if len(list) != 1 {
 		t.Fatalf("expected 1 package, got %d", len(list))
+	}
+}
+
+// TestTaskCRUD 验证 docgen_tasks 表的 Save/Update/Get 三个方法。
+// 重点覆盖：
+//   - UpdateTask 不会清空未设置的字段（partial update）
+//   - ResultJSON 的 round-trip（保存时 JSON marshal，读取时 DecodeResult 反序列化）
+//   - GetTask 对不存在的 ID 返回 (nil, nil)
+func TestTaskCRUD(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	// 1) SaveTask 创建 pending 任务
+	task := &TaskRecord{
+		ID:        "t-1",
+		Status:    "pending",
+		StartedAt: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC),
+	}
+	if err := s.SaveTask(ctx, task); err != nil {
+		t.Fatalf("SaveTask: %v", err)
+	}
+
+	got, err := s.GetTask(ctx, "t-1")
+	if err != nil {
+		t.Fatalf("GetTask: %v", err)
+	}
+	if got == nil || got.Status != "pending" {
+		t.Fatalf("expected pending task, got %+v", got)
+	}
+	if !got.StartedAt.Equal(task.StartedAt) {
+		t.Fatalf("started_at round-trip mismatch: %v vs %v", got.StartedAt, task.StartedAt)
+	}
+	if got.FinishedAt != nil {
+		t.Fatalf("finished_at should be nil, got %v", got.FinishedAt)
+	}
+
+	// 2) UpdateTask partial: 改成 running + 加 issues，output_path/error 不动
+	running := *got
+	running.Status = "running"
+	running.Issues = 3
+	if err := s.UpdateTask(ctx, &running); err != nil {
+		t.Fatalf("UpdateTask running: %v", err)
+	}
+	got, _ = s.GetTask(ctx, "t-1")
+	if got.Status != "running" || got.Issues != 3 {
+		t.Fatalf("partial update broke status/issues: %+v", got)
+	}
+	if got.OutputPath != "" {
+		t.Fatalf("OutputPath should remain empty, got %q", got.OutputPath)
+	}
+
+	// 3) UpdateTask to done: 写 output_path + finished_at + result_json
+	now := time.Date(2026, 8, 1, 12, 5, 0, 0, time.UTC)
+	// PipelineResult 没有 JSON tag，序列化时用 PascalCase 字段名。
+	// 质量分 75.34，模拟一次成功。
+	resultJSON := []byte(`{"Package":{"ID":"00000000-0000-0000-0000-000000000001","RFPID":"00000000-0000-0000-0000-000000000002","OutlineID":"00000000-0000-0000-0000-000000000003","QualityScore":75.34,"Label":"draft","CreatedAt":"2026-08-01T12:05:00Z"},"OutputPath":"/tmp/out.docx","Issues":[],"Duration":0,"Steps":[]}`)
+
+	done := &TaskRecord{
+		ID:         "t-1",
+		Status:     "done",
+		OutputPath: "/tmp/out.docx",
+		StartedAt:  task.StartedAt,
+		FinishedAt: &now,
+		ResultJSON: resultJSON,
+	}
+	if err := s.UpdateTask(ctx, done); err != nil {
+		t.Fatalf("UpdateTask done: %v", err)
+	}
+	got, _ = s.GetTask(ctx, "t-1")
+	if got.Status != "done" || got.OutputPath != "/tmp/out.docx" {
+		t.Fatalf("done state wrong: %+v", got)
+	}
+	if got.FinishedAt == nil || !got.FinishedAt.Equal(now) {
+		t.Fatalf("finished_at round-trip failed: %v", got.FinishedAt)
+	}
+	if !got.HasResult() {
+		t.Fatalf("HasResult should be true")
+	}
+	decoded, err := got.DecodeResult()
+	if err != nil {
+		t.Fatalf("DecodeResult: %v", err)
+	}
+	if decoded == nil || decoded.OutputPath != "/tmp/out.docx" {
+		t.Fatalf("decode round-trip failed: %+v", decoded)
+	}
+
+	// 4) GetTask 找不到时返回 (nil, nil)
+	miss, err := s.GetTask(ctx, "nope")
+	if err != nil {
+		t.Fatalf("GetTask miss: %v", err)
+	}
+	if miss != nil {
+		t.Fatalf("expected nil for missing task, got %+v", miss)
+	}
+}
+
+// TestUpdateTask_PreservesEmptyString 验证"不传 output_path 就保留旧值"。
+// 这条性质很关键：handleAssemble 更新 rec.OutputPath 后，
+// 其它字段（如 status）不能被无脑置空。
+func TestUpdateTask_PreservesEmptyString(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+
+	rec := &TaskRecord{
+		ID:         "t-2",
+		Status:     "done",
+		OutputPath: "/tmp/x.docx",
+		StartedAt:  time.Now(),
+	}
+	if err := s.SaveTask(ctx, rec); err != nil {
+		t.Fatalf("SaveTask: %v", err)
+	}
+
+	// Update 时只改 issues，其他保持。
+	update := &TaskRecord{
+		ID:     "t-2",
+		Status: "done",
+		Issues: 7,
+	}
+	if err := s.UpdateTask(ctx, update); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+	got, _ := s.GetTask(ctx, "t-2")
+	if got.OutputPath != "/tmp/x.docx" {
+		t.Fatalf("output_path was clobbered: got %q want %q", got.OutputPath, "/tmp/x.docx")
+	}
+	if got.Issues != 7 {
+		t.Fatalf("issues not updated: %d", got.Issues)
 	}
 }

@@ -23,7 +23,6 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -39,62 +38,22 @@ import (
 	"github.com/bidwriter/services/doc-gen/internal/pdfexport"
 	"github.com/bidwriter/services/doc-gen/internal/planner"
 	"github.com/bidwriter/services/doc-gen/internal/store"
+	"github.com/bidwriter/services/doc-gen/internal/taskq"
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 )
 
-// Task 是一个异步生成任务。
-type Task struct {
-	ID         string             `json:"id"`
-	Status     string             `json:"status"` // pending / running / done / failed
-	OutputPath string             `json:"output_path,omitempty"`
-	Issues     int                `json:"issues,omitempty"`
-	Error      string             `json:"error,omitempty"`
-	StartedAt  time.Time          `json:"started_at"`
-	FinishedAt *time.Time         `json:"finished_at,omitempty"`
-	Result     *core.PipelineResult `json:"-"`
-}
-
-// TaskManager 管理异步任务。
-type TaskManager struct {
-	mu    sync.RWMutex
-	tasks map[string]*Task
-}
-
-func NewTaskManager() *TaskManager {
-	return &TaskManager{tasks: make(map[string]*Task)}
-}
-
-func (tm *TaskManager) Create() *Task {
-	t := &Task{
-		ID:        uuid.New().String(),
-		Status:    "pending",
-		StartedAt: time.Now(),
-	}
-	tm.mu.Lock()
-	tm.tasks[t.ID] = t
-	tm.mu.Unlock()
-	return t
-}
-
-func (tm *TaskManager) Get(id string) (*Task, bool) {
-	tm.mu.RLock()
-	t, ok := tm.tasks[id]
-	tm.mu.RUnlock()
-	return t, ok
-}
-
-func (tm *TaskManager) Update(t *Task) {
-	tm.mu.Lock()
-	tm.tasks[t.ID] = t
-	tm.mu.Unlock()
-}
+// TaskRecord 复用 store.TaskRecord 的 JSON 表示。
+// 老的 in-memory Task/TaskManager 已删除，状态由 SQLite 持久化，
+// 调度由 Asynq 接管（见 internal/taskq）。
+type Task = store.TaskRecord
 
 // ---- 服务 ----
 
 type Server struct {
-	store        *store.SQLiteStore
+	store        store.Store // 持久化任务状态；其他业务也用同一个 store
 	llm          llm.Client
-	tasks        *TaskManager
+	enqueuer     *taskq.Enqueuer // 可能为 nil（REDIS_ADDR 为空时 dev 模式走 goroutine）
 	log          *slog.Logger
 	learner      *learner.Learner
 	pdfConverter pdfexport.Converter
@@ -158,10 +117,20 @@ func newServer() (*Server, error) {
 		log.Warn("PDF converter: disabled (libreoffice not found); /assemble format=pdf will return 503")
 	}
 
+	// 异步任务派发：REDIS_ADDR 非空时走 Asynq + worker；空时 handleGenerate
+	// 退化到 in-process goroutine（dev/test 用），重启会丢任务是已知限制。
+	redisAddr := os.Getenv("REDIS_ADDR")
+	enq := taskq.NewEnqueuer(redisAddr, log)
+	if enq != nil {
+		log.Info("taskq: Asynq enqueuer ready", "redis", redisAddr)
+	} else {
+		log.Warn("taskq: REDIS_ADDR empty; /generate will run in-process (no persistence on restart)")
+	}
+
 	return &Server{
 		store:        st,
 		llm:          client,
-		tasks:        NewTaskManager(),
+		enqueuer:     enq,
 		log:          log,
 		learner:      learner.New(st, log),
 		pdfConverter: conv,
@@ -216,13 +185,13 @@ func (s *Server) buildPipeline() *core.Pipeline {
 
 func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		MaterialDir string `json:"material_dir"`
-		RFPPath     string `json:"rfp_path"`
-		OutPath     string `json:"out_path"`
-		NoIllustrate bool  `json:"no_illustrate"`
-		NoAudit      bool  `json:"no_audit"`
-		Concurrency  int   `json:"concurrency"`
-		Budget       int   `json:"budget"`
+		MaterialDir  string `json:"material_dir"`
+		RFPPath      string `json:"rfp_path"`
+		OutPath      string `json:"out_path"`
+		NoIllustrate bool   `json:"no_illustrate"`
+		NoAudit      bool   `json:"no_audit"`
+		Concurrency  int    `json:"concurrency"`
+		Budget       int    `json:"budget"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
@@ -233,8 +202,48 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task := s.tasks.Create()
-	go s.runTask(task, req)
+	// 创建任务记录（先落库再派发，避免派发成功但落库失败导致 ghost task）。
+	task := &store.TaskRecord{
+		ID:        uuid.New().String(),
+		Status:    "pending",
+		StartedAt: time.Now(),
+	}
+	if err := s.store.SaveTask(r.Context(), task); err != nil {
+		s.log.Error("generate: save task failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save task: " + err.Error()})
+		return
+	}
+
+	payload := taskq.GeneratePayload{
+		TaskID:       task.ID,
+		MaterialDir:  req.MaterialDir,
+		RFPPath:      req.RFPPath,
+		OutPath:      req.OutPath,
+		NoIllustrate: req.NoIllustrate,
+		NoAudit:      req.NoAudit,
+		Concurrency:  req.Concurrency,
+		Budget:       req.Budget,
+	}
+
+	// 优先 Asynq；dev 模式（无 Redis）退化到 in-process goroutine。
+	if s.enqueuer != nil && s.enqueuer.Enabled() {
+		if _, err := s.enqueuer.EnqueueGenerate(r.Context(), payload); err != nil {
+			s.log.Error("generate: enqueue failed", "task_id", task.ID, "err", err)
+			// 任务状态置为 failed 让客户端能查到
+			failed := *task
+			failed.Status = "failed"
+			failed.Error = "enqueue: " + err.Error()
+			now := time.Now()
+			failed.FinishedAt = &now
+			_ = s.store.UpdateTask(r.Context(), &failed)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "enqueue: " + err.Error()})
+			return
+		}
+	} else {
+		// dev 模式：直接后台跑；任务在重启后会丢
+		s.log.Warn("generate: running in-process (no REDIS_ADDR); task will be lost on restart", "task_id", task.ID)
+		go s.runTaskLocal(task.ID, payload)
+	}
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"task_id": task.ID,
@@ -242,28 +251,41 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) runTask(task *Task, req struct {
-	MaterialDir  string `json:"material_dir"`
-	RFPPath      string `json:"rfp_path"`
-	OutPath      string `json:"out_path"`
-	NoIllustrate bool   `json:"no_illustrate"`
-	NoAudit      bool   `json:"no_audit"`
-	Concurrency  int    `json:"concurrency"`
-	Budget       int    `json:"budget"`
-}) {
-	task.Status = "running"
-	s.tasks.Update(task)
+// RunPipeline 实现 taskq.PipelineRunner 接口，被 Asynq worker 调用。
+// 也被 handleGenerate 在 dev 模式（无 Redis）下通过 runTaskLocal 调用。
+// 返回的 error 会让 Asynq 决定是否重试（与 MaxRetry 配合）。
+func (s *Server) RunPipeline(ctx context.Context, p taskq.GeneratePayload) (*core.PipelineResult, error) {
+	return s.runPipeline(ctx, p.TaskID, p)
+}
+
+// runTaskLocal 是 dev 模式（REDIS_ADDR 空）下的 fallback：直接同步
+// 跑 pipeline，不走 Asynq。重启会丢任务是已知限制。
+func (s *Server) runTaskLocal(taskID string, p taskq.GeneratePayload) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	_, _ = s.runPipeline(ctx, taskID, p)
+}
+
+// runPipeline 是 handleGenerate / Asynq handler 共同的核心流程。
+// 把状态写回 store 的 docgen_tasks 表（持久化），OutputPath 和
+// ResultJSON 一并落库，供 /tasks/:id /download/:id /assemble 查询。
+func (s *Server) runPipeline(ctx context.Context, taskID string, p taskq.GeneratePayload) (*core.PipelineResult, error) {
+	// 标记为 running
+	if rec, err := s.store.GetTask(ctx, taskID); err == nil && rec != nil {
+		rec.Status = "running"
+		_ = s.store.UpdateTask(ctx, rec)
+	}
 
 	pipe := s.buildPipeline()
 	opts := &core.GenerateOptions{
-		MaterialDir:  req.MaterialDir,
-		RFPPath:      req.RFPPath,
-		OutPath:      req.OutPath,
+		MaterialDir:  p.MaterialDir,
+		RFPPath:      p.RFPPath,
+		OutPath:      p.OutPath,
 		Theme:        core.DefaultTheme(),
-		Concurrency:  req.Concurrency,
-		TotalBudget:  req.Budget,
-		NoIllustrate: req.NoIllustrate,
-		NoAudit:      req.NoAudit,
+		Concurrency:  p.Concurrency,
+		TotalBudget:  p.Budget,
+		NoIllustrate: p.NoIllustrate,
+		NoAudit:      p.NoAudit,
 	}
 	if opts.Concurrency == 0 {
 		opts.Concurrency = 10
@@ -272,38 +294,64 @@ func (s *Server) runTask(task *Task, req struct {
 		opts.TotalBudget = 60000
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-
 	result, err := pipe.Run(ctx, opts)
 	now := time.Now()
-	task.FinishedAt = &now
+
+	rec, gerr := s.store.GetTask(ctx, taskID)
+	if gerr != nil || rec == nil {
+		// 极端情况：记录丢了，至少要把错误打日志
+		s.log.Error("runPipeline: cannot load task record", "task_id", taskID, "get_err", gerr)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	rec.FinishedAt = &now
 
 	if err != nil {
-		task.Status = "failed"
-		task.Error = err.Error()
-		s.log.Error("task failed", "task_id", task.ID, "err", err)
-	} else {
-		task.Status = "done"
-		task.OutputPath = result.OutputPath
-		task.Issues = len(result.Issues)
-		task.Result = result
-		s.log.Info("task done", "task_id", task.ID, "output", result.OutputPath)
+		rec.Status = "failed"
+		rec.Error = err.Error()
+		_ = s.store.UpdateTask(ctx, rec)
+		s.log.Error("task failed", "task_id", taskID, "err", err)
+		return nil, err
 	}
-	s.tasks.Update(task)
+
+	rec.Status = "done"
+	rec.OutputPath = result.OutputPath
+	rec.Issues = len(result.Issues)
+	if data, jerr := json.Marshal(result); jerr == nil {
+		rec.ResultJSON = data
+	} else {
+		s.log.Warn("task done but marshal result failed; /assemble will be unavailable", "task_id", taskID, "err", jerr)
+	}
+	if uerr := s.store.UpdateTask(ctx, rec); uerr != nil {
+		s.log.Error("task done but update store failed", "task_id", taskID, "err", uerr)
+	}
+	s.log.Info("task done", "task_id", taskID, "output", result.OutputPath, "issues", rec.Issues)
+	return result, nil
 }
 
 func (s *Server) handleTaskStatus(w http.ResponseWriter, r *http.Request) {
 	taskID := strings.TrimPrefix(r.URL.Path, "/api/v1/docgen/tasks/")
 	if taskID == "" {
-		// fallback for older Go
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "task id required"})
+		return
 	}
-	task, ok := s.tasks.Get(taskID)
-	if !ok {
+	rec, err := s.store.GetTask(r.Context(), taskID)
+	if err != nil {
+		s.log.Error("task status: get failed", "task_id", taskID, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "get task: " + err.Error()})
+		return
+	}
+	if rec == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "task not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, task)
+	// 返回时脱掉 ResultJSON（太大，且 /assemble 不需要走它）；
+	// 客户端需要重新组装时调用 /assemble，handler 自己从 store 读。
+	out := *rec
+	out.ResultJSON = nil
+	writeJSON(w, http.StatusOK, &out)
 }
 
 // handleLearn accepts a completed bid's result (chapters + metadata)
@@ -507,18 +555,25 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Track via task manager so the download endpoint can serve it.
-	task := s.tasks.Create()
-	task.Status = "done"
-	task.OutputPath = path
+	// 同步路径：直接落库一个 "done" 任务，download 端点就能服务它。
 	now := time.Now()
-	task.FinishedAt = &now
-	s.tasks.Update(task)
+	renderTask := &store.TaskRecord{
+		ID:         uuid.New().String(),
+		Status:     "done",
+		OutputPath: path,
+		StartedAt:  now,
+		FinishedAt: &now,
+	}
+	if err := s.store.SaveTask(r.Context(), renderTask); err != nil {
+		s.log.Error("render: save task failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save task: " + err.Error()})
+		return
+	}
 
-	s.log.Info("render: done", "task_id", task.ID, "chapters", len(req.Chapters), "figures", len(pkg.Figures))
+	s.log.Info("render: done", "task_id", renderTask.ID, "chapters", len(req.Chapters), "figures", len(pkg.Figures))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"download_url": "/api/v1/docgen/download/" + task.ID,
-		"task_id":      task.ID,
+		"download_url": "/api/v1/docgen/download/" + renderTask.ID,
+		"task_id":      renderTask.ID,
 		"chapters":     len(req.Chapters),
 		"figures":      len(pkg.Figures),
 	})
@@ -600,27 +655,32 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "task id required"})
 		return
 	}
-	task, ok := s.tasks.Get(taskID)
-	if !ok {
+	rec, err := s.store.GetTask(r.Context(), taskID)
+	if err != nil {
+		s.log.Error("download: get failed", "task_id", taskID, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "get task: " + err.Error()})
+		return
+	}
+	if rec == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "task not found: " + taskID})
 		return
 	}
-	if task.OutputPath == "" {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "task has no output file", "status": task.Status})
+	if rec.OutputPath == "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "task has no output file", "status": rec.Status})
 		return
 	}
-	s.log.Info("download", "task_id", taskID, "path", task.OutputPath)
+	s.log.Info("download", "task_id", taskID, "path", rec.OutputPath)
 	// Pick the right Content-Type so curl / browsers / the web client
 	// open the file with the correct handler. http.ServeFile does its
 	// own MIME detection but only from the file's first 512 bytes; for
 	// .pdf / .docx that is usually enough, but explicitly setting it
 	// here keeps the contract obvious for new clients.
-	if strings.HasSuffix(strings.ToLower(task.OutputPath), ".pdf") {
+	if strings.HasSuffix(strings.ToLower(rec.OutputPath), ".pdf") {
 		w.Header().Set("Content-Type", "application/pdf")
-	} else if strings.HasSuffix(strings.ToLower(task.OutputPath), ".docx") {
+	} else if strings.HasSuffix(strings.ToLower(rec.OutputPath), ".docx") {
 		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 	}
-	http.ServeFile(w, r, task.OutputPath)
+	http.ServeFile(w, r, rec.OutputPath)
 }
 
 // handleAssemble 重新组装一个已完成任务的标书包为指定格式文档。
@@ -646,13 +706,23 @@ func (s *Server) handleAssemble(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "task_id or bid_package_id is required"})
 		return
 	}
-	task, ok := s.tasks.Get(id)
-	if !ok {
+	rec, err := s.store.GetTask(r.Context(), id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "get task: " + err.Error()})
+		return
+	}
+	if rec == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "task not found: " + id})
 		return
 	}
-	if task.Status != "done" || task.Result == nil || task.Result.Package == nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "task not ready for assemble", "status": task.Status})
+	if rec.Status != "done" || !rec.HasResult() {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "task not ready for assemble", "status": rec.Status})
+		return
+	}
+	result, err := rec.DecodeResult()
+	if err != nil || result == nil || result.Package == nil {
+		s.log.Error("assemble: decode result failed", "task_id", id, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "decode task result: " + errString(err)})
 		return
 	}
 
@@ -676,7 +746,7 @@ func (s *Server) handleAssemble(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(strings.ToLower(docxPath), ".docx") {
 		docxPath += ".docx"
 	}
-	pkg := task.Result.Package
+	pkg := result.Package
 	pkg.OutputPath = docxPath
 
 	asm := assembler.New(s.log)
@@ -710,8 +780,8 @@ func (s *Server) handleAssemble(w http.ResponseWriter, r *http.Request) {
 
 	// Store the assembled (or converted) path so the download
 	// endpoint serves the right file regardless of format.
-	task.OutputPath = finalPath
-	s.tasks.Update(task)
+	rec.OutputPath = finalPath
+	_ = s.store.UpdateTask(r.Context(), rec)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"download_url": "/api/v1/docgen/download/" + id,
 		"format":       format,
@@ -733,6 +803,27 @@ func filepathExt(p string) string {
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// errString 把 error 转字符串，nil 时返回空串；用于把 error 拼到响应体。
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// envInt 解析整型环境变量；空 / 解析失败时返回 def。
+func envInt(name string, def int) int {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return def
+	}
+	return n
 }
 
 // ---- main ----
@@ -808,6 +899,37 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	// 启动 Asynq worker server（如已配置 REDIS_ADDR）。它和 HTTP server
+	// 并行运行；任何一方报错都会让 main 退出。
+	redisAddr := os.Getenv("REDIS_ADDR")
+	concurrency := envInt("ASYNQ_CONCURRENCY", 4)
+	workerErr := make(chan error, 1)
+	if redisAddr != "" {
+		asynqSrv := asynq.NewServer(
+			asynq.RedisClientOpt{Addr: redisAddr},
+			asynq.Config{
+				Concurrency: concurrency,
+				Queues:      map[string]int{taskq.QueueDocgen: concurrency},
+				ErrorHandler: asynq.ErrorHandlerFunc(func(ctx context.Context, t *asynq.Task, err error) {
+					srv.log.Error("asynq: task error",
+						slog.String("type", t.Type()),
+						slog.Any("err", err),
+					)
+				}),
+				Logger: taskq.NewAsynqLogger(srv.log),
+			},
+		)
+		go func() {
+			srv.log.Info("asynq: worker started", slog.String("queue", taskq.QueueDocgen), slog.Int("concurrency", concurrency))
+			mux := taskq.Mux(srv, srv.log)
+			if err := asynqSrv.Run(mux); err != nil {
+				workerErr <- fmt.Errorf("asynq worker: %w", err)
+			}
+		}()
+	} else {
+		srv.log.Warn("asynq: REDIS_ADDR empty; worker not started, /generate runs in-process")
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		srv.log.Info("docgen-svc listening", "addr", addr)
@@ -819,6 +941,9 @@ func main() {
 	select {
 	case err := <-serverErr:
 		srv.log.Error("server error", "err", err)
+		os.Exit(1)
+	case err := <-workerErr:
+		srv.log.Error("worker error", "err", err)
 		os.Exit(1)
 	case <-ctx.Done():
 		srv.log.Info("shutdown signal received")

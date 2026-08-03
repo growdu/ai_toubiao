@@ -180,6 +180,18 @@ CREATE TABLE IF NOT EXISTS file_meta (
     mod_time TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS docgen_tasks (
+    id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    output_path TEXT,
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    issues INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_docgen_tasks_status ON docgen_tasks(status);
 `
 
 // ---- 材料索引 ----
@@ -609,4 +621,96 @@ func cosineSim(a, b []float32) float32 {
 		return 0
 	}
 	return dot / float32(math.Sqrt(float64(na))*math.Sqrt(float64(nb)))
+}
+
+// ---- 异步任务记录（docgen_tasks） ----
+//
+// 替代原先 in-memory TaskManager；任务状态在 SQLite 中持久化，服务
+// 重启后仍可查询。配合 taskq 包的 Asynq 任务队列使用，Asynq 负责调度
+// 和重试，本表负责状态和结果持久化。
+
+// SaveTask 插入或替换一条任务记录。用于创建任务时写入初始状态。
+func (s *SQLiteStore) SaveTask(ctx context.Context, t *TaskRecord) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT OR REPLACE INTO docgen_tasks
+		 (id, status, output_path, error, started_at, finished_at, issues, result_json)
+		 VALUES (?,?,?,?,?,?,?,?)`,
+		t.ID, t.Status, t.OutputPath, t.Error,
+		t.StartedAt.UTC().Format(time.RFC3339Nano),
+		nullableTime(t.FinishedAt),
+		t.Issues, string(t.ResultJSON),
+	)
+	return err
+}
+
+// UpdateTask 局部更新任务字段。空字符串/空值按"不变"处理；ResultJSON
+// 通过单独路径处理——传 nil 保留旧值，传非 nil（含 []byte{}）则覆盖。
+func (s *SQLiteStore) UpdateTask(ctx context.Context, t *TaskRecord) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE docgen_tasks
+		 SET status = ?,
+		     output_path = CASE WHEN ? = 1 THEN ? ELSE output_path END,
+		     error = CASE WHEN ? = 1 THEN ? ELSE error END,
+		     finished_at = CASE WHEN ? = 1 THEN ? ELSE finished_at END,
+		     issues = ?,
+		     result_json = CASE WHEN ? = 1 THEN ? ELSE result_json END
+		 WHERE id = ?`,
+		t.Status,
+		boolFlag(t.OutputPath != ""), t.OutputPath,
+		boolFlag(t.Error != ""), t.Error,
+		boolFlag(t.FinishedAt != nil), nullableTime(t.FinishedAt),
+		t.Issues,
+		boolFlag(t.ResultJSON != nil), string(t.ResultJSON),
+		t.ID,
+	)
+	return err
+}
+
+// GetTask 按 ID 查询任务记录；不存在时返回 (nil, nil)。
+func (s *SQLiteStore) GetTask(ctx context.Context, id string) (*TaskRecord, error) {
+	row := s.db.QueryRowContext(ctx,
+		`SELECT id, status, COALESCE(output_path, ''), COALESCE(error, ''),
+		        started_at, finished_at, issues, COALESCE(result_json, '')
+		 FROM docgen_tasks WHERE id = ?`, id)
+	var (
+		tr         TaskRecord
+		startedAt  string
+		finishedAt sql.NullString
+		resultJSON string
+	)
+	if err := row.Scan(&tr.ID, &tr.Status, &tr.OutputPath, &tr.Error,
+		&startedAt, &finishedAt, &tr.Issues, &resultJSON); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if t, err := time.Parse(time.RFC3339Nano, startedAt); err == nil {
+		tr.StartedAt = t
+	}
+	if finishedAt.Valid {
+		if t, err := time.Parse(time.RFC3339Nano, finishedAt.String); err == nil {
+			tr.FinishedAt = &t
+		}
+	}
+	if resultJSON != "" {
+		tr.ResultJSON = []byte(resultJSON)
+	}
+	return &tr, nil
+}
+
+// nullableTime 把 *time.Time 转为 RFC3339 字符串或 nil。
+func nullableTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+// boolFlag 把 bool 转为 0/1（SQLite 没有 bool，用 INTEGER）。
+func boolFlag(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

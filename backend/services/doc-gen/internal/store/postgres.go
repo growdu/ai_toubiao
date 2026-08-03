@@ -547,3 +547,20 @@ func pgVectorFormat(vec []float32) string {
 
 // 确保 PostgresStore 实现了 Store 接口（编译时检查）
 var _ Store = (*PostgresStore)(nil)
+
+// ---- 异步任务记录（docgen_tasks）占位实现 ----
+//
+// docgen-svc 当前只用 SQLite；PostgresStore 留 stub 以满足编译期接口检查。
+// 真正落地时可按 SQLite 的实现方式移植到 PG schema。
+
+func (s *PostgresStore) SaveTask(ctx context.Context, t *TaskRecord) error {
+	return fmt.Errorf("postgres store: SaveTask not implemented (docgen-svc uses SQLite)")
+}
+
+func (s *PostgresStore) UpdateTask(ctx context.Context, t *TaskRecord) error {
+	return fmt.Errorf("postgres store: UpdateTask not implemented (docgen-svc uses SQLite)")
+}
+
+func (s *PostgresStore) GetTask(ctx context.Context, id string) (*TaskRecord, error) {
+	return nil, fmt.Errorf("postgres store: GetTask not implemented (docgen-svc uses SQLite)")
+}
