@@ -3,8 +3,8 @@ go 1.25.0
 use (
 	./services/api-gateway
 	./services/audit-svc
-	./services/doc-gen
 	./services/billing-svc
+	./services/doc-gen
 	./services/document-svc
 	./services/knowledge-svc
 	./services/notify-svc
