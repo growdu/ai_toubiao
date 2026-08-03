@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { bidsApi, AddChapterRequest } from '../../api/bids'
+import { bidsApi, fullBidApi, AddChapterRequest } from '../../api/bids'
+import { docgenApi } from '../../api/docgen'
 import { toast } from '../../lib/toast'
+import { extractErrMsg } from '../../lib/apiError'
 import { useHotkey } from '../../hooks/useHotkey'
 import { Button, Modal } from '../../components/ui'
 import { useRejectionTemplates, sortTemplates } from '../../lib/rejectionTemplates'
@@ -136,6 +138,49 @@ export default function BidWorkspace() {
     staleTime: 1_000,
   })
   const content = (contentData?.data?.data ?? null) as any
+
+  // ============ 备选路径：整篇生成（docgen-svc 端到端） ============
+  //
+  // 与逐章生成互不影响：用户保留章节工作流的同时，还能拿到一份 AI 跑完整
+  // 流程的初稿 .docx。task_id 落到 localStorage 以便导航离开后回来能继续
+  // 轮询（也可让 wizard 那边看到）。
+  const taskKey = id ? `docgen-task:${id}` : null
+  const initialTaskId = (() => {
+    if (!taskKey || typeof localStorage === 'undefined') return null
+    return localStorage.getItem(taskKey)
+  })()
+  const [fullBidTaskId, setFullBidTaskId] = useState<string | null>(initialTaskId)
+
+  const fullBidMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fullBidApi.generate(id!)
+      return res.data.data.task_id
+    },
+    onSuccess: (taskId: string) => {
+      setFullBidTaskId(taskId)
+      if (taskKey) localStorage.setItem(taskKey, taskId)
+      toast.success('已提交整篇生成', '生成完成后可直接下载 .docx')
+    },
+    onError: (err: any) => toast.error('整篇生成失败', extractErrMsg(err)),
+  })
+
+  const fullBidStatus = useQuery({
+    queryKey: ['docgen-task', fullBidTaskId],
+    queryFn: async () => (await docgenApi.getTaskStatus(fullBidTaskId!)).data,
+    enabled: !!fullBidTaskId,
+    refetchInterval: (q) => {
+      const s = q.state.data?.status
+      return s === 'done' || s === 'failed' ? false : 4000
+    },
+  })
+
+  // 终态时清理 localStorage，免得下次进同一个标书看到旧任务。
+  useEffect(() => {
+    const s = fullBidStatus.data?.status
+    if (s === 'done' || s === 'failed') {
+      if (taskKey) localStorage.removeItem(taskKey)
+    }
+  }, [fullBidStatus.data?.status, taskKey])
 
   // Auto-select first chapter on load or when none selected
   useEffect(() => {
@@ -479,6 +524,28 @@ export default function BidWorkspace() {
   const allChaptersApproved = totalChapters > 0 && approvedCount === totalChapters
   const canBatchApprove = pendingReviewCount > 0
 
+  // 备选路径：整篇生成（任何状态下都可触发，与逐章流程并行）
+  const fullBidTask = fullBidStatus.data ?? null
+  const fullBidActive = fullBidTaskId !== null && (
+    fullBidTask?.status === 'pending' || fullBidTask?.status === 'running'
+  )
+  const renderFullBidAction = () => {
+    if (!id) return null
+    return (
+      <Button
+        key="full-bid"
+        size="sm"
+        variant="ghost"
+        loading={fullBidMutation.isPending}
+        disabled={fullBidActive}
+        onClick={() => fullBidMutation.mutate()}
+        title="让 AI 跑完整流程（解析 → 大纲 → 撰写 → 配图 → 审查 → 排版）"
+      >
+        ⚡ 整篇生成
+      </Button>
+    )
+  }
+
   const renderWorkflowActions = () => {
     if (!bid) return null
     const actions: React.ReactNode[] = []
@@ -631,7 +698,12 @@ export default function BidWorkspace() {
         </Link>
       )
     }
-    return actions.length > 0 ? <div className="flex items-center gap-2">{actions}</div> : null
+    return (
+      <div className="flex items-center gap-2">
+        {renderFullBidAction()}
+        {actions.length > 0 && actions}
+      </div>
+    )
   }
 
   return (
@@ -645,6 +717,60 @@ export default function BidWorkspace() {
         rightActions={renderWorkflowActions()}
       />
       <BidStepper current={stepFromStatus(bid?.status)} />
+
+      {/* 整篇生成状态条：只有当 task_id 存在时才显示。终态时给"下载 .docx"
+         * 按钮，pending/running 时给进度提示。 */}
+      {fullBidTaskId && (
+        <div className="px-6 py-2 bg-gradient-to-r from-violet-50/60 to-brand-50/60 dark:from-violet-900/15 dark:to-brand-900/20 border-b border-violet-100/70 dark:border-violet-900/40">
+          <div className="max-w-6xl mx-auto flex items-center gap-3 text-xs">
+            <span className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse-slow">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              <strong>整篇生成：</strong>
+              {fullBidTask?.status === 'pending' && '排队中…'}
+              {fullBidTask?.status === 'running' && '生成中（约 2-3 分钟）…'}
+              {(!fullBidTask || fullBidTask.status === 'pending' || fullBidTask.status === 'running') && !fullBidTask && '提交到队列…'}
+              {fullBidTask?.status === 'done' && (
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  完成{fullBidTask.issues ? `（合规提示 ${fullBidTask.issues} 条）` : ''}
+                </span>
+              )}
+              {fullBidTask?.status === 'failed' && (
+                <span className="text-red-700 dark:text-red-400">失败：{fullBidTask.error || '未知错误'}</span>
+              )}
+            </span>
+            {fullBidTask?.status === 'done' && (
+              <Button
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  try {
+                    const { blob, filename } = await docgenApi.download(fullBidTaskId)
+                    triggerDownload(blob, filename)
+                  } catch (err: any) {
+                    toast.error('下载失败', extractErrMsg(err))
+                  }
+                }}
+              >
+                下载 .docx
+              </Button>
+            )}
+            {(fullBidTask?.status === 'done' || fullBidTask?.status === 'failed') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFullBidTaskId(null)
+                  if (taskKey) localStorage.removeItem(taskKey)
+                }}
+                className="ml-auto text-ink-400 hover:text-ink-600 dark:hover:text-ink-200"
+              >
+                关闭
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
 {/* Live status strip — only shows when there's something to report.
        * Now expanded with: progress bar, per-status counts, and batch
@@ -1051,3 +1177,15 @@ export default function BidWorkspace() {
 
 // Re-export for tests / convenience
 export { BID_STATUS_LABELS }
+
+/** Save a Blob to disk via a transient anchor. */
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
