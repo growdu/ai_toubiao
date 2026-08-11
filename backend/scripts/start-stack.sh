@@ -40,8 +40,8 @@ mkdir -p "$LOG_DIR" "$PID_DIR"
 
 # ---- infra endpoints (host-side, forwarded into container) ----
 PG_DSN="${PG_DSN:-postgres://postgres:postgres@bidwriter-pg-test:5432/bidwriter?sslmode=disable}"
-REDIS_URL="${REDIS_URL:-redis://host.docker.internal:6390/0}"
-MINIO_ENDPOINT="${MINIO_ENDPOINT:-host.docker.internal:9100}"
+REDIS_URL="${REDIS_URL:-redis://host.docker.internal:6379/0}"   # 6379 (was 6390; default redis port since backend/docker-compose.yml now binds 6379 to 127.0.0.1).
+MINIO_ENDPOINT="${MINIO_ENDPOINT:-host.docker.internal:9100}"   # 9100 is the HOST port that maps to container port 9000; backend/docker-compose.yml binds 9000 to 127.0.0.1 only.
 
 # ---- env that every service reads ----
 COMMON_ENV=(

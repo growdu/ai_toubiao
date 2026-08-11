@@ -23,6 +23,11 @@ type Enqueuer interface {
 	// "提示词" tab). Empty string = "no custom prompt" — the worker
 	// falls back to its default prompt template.
 	EnqueueChapter(ctx context.Context, workflowID, bidJobID, tenantID, chapterID uuid.UUID, chapterTitle, customPrompt string) error
+	// EnqueueFactFill dispatches the fact-filling task that pre-computes
+	// structured facts (issuer, deadline, starred clauses, dark-bid flags,
+	// requirements) and persists them to bid_jobs.parse_result.facts. It is
+	// invoked when the workflow transitions to the `facts` state.
+	EnqueueFactFill(ctx context.Context, workflowID, bidJobID, tenantID uuid.UUID) error
 	// EnqueueAudit dispatches the compliance-audit task.
 	EnqueueAudit(ctx context.Context, workflowID, bidJobID, tenantID uuid.UUID) error
 	// EnqueueExport dispatches the document-export task.
@@ -40,6 +45,9 @@ func (noopEnqueuer) EnqueueChaptersForBid(context.Context, uuid.UUID, uuid.UUID,
 	return nil
 }
 func (noopEnqueuer) EnqueueChapter(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, string, string) error {
+	return nil
+}
+func (noopEnqueuer) EnqueueFactFill(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
 	return nil
 }
 func (noopEnqueuer) EnqueueAudit(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
@@ -69,6 +77,8 @@ func (h *Handlers) dispatchOnTransition(ctx context.Context, wf *model.Workflow,
 
 	var err error
 	switch wf.Status {
+	case model.StateFacts:
+		err = h.Enqueuer.EnqueueFactFill(ctx, wf.ID, bidJobID, wf.TenantID)
 	case model.StateOutlining:
 		err = h.Enqueuer.EnqueueOutline(ctx, wf.ID, bidJobID, wf.TenantID, documentID)
 	case model.StateGenerating:

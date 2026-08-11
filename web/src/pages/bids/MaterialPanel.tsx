@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { TextArea, Button } from '../../components/ui'
+import { DarkBidPanel } from '../../components/DarkBidPanel'
 
 interface MaterialPanelProps {
   materialText: string

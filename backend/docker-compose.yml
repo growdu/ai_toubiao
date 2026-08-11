@@ -5,14 +5,18 @@
 #   make db-down         # stop
 
 # !!! SECURITY NOTE !!!
+# All local services are now bound to 127.0.0.1; image-default credentials are
+# still in use (postgres/postgres, minioadmin/minioadmin, redis has no
+# password). Do NOT expose this stack to the public internet without
+# rotating the creds AND putting it behind an auth proxy.
 # Postgres is bound to 127.0.0.1 only (see below) because exposing the
-# image-default `postgres:postgres` credential on the public internet
+# image-default `postgres:postgres` credential on the public internet (now fixed)
 # attracts automated scanners (e.g. 85.11.167.232 / TechTies Inc. in
 # 2026-07) that ALTER ROLE postgres NOLOGIN and break /auth/login with
-# HTTP 500. Redis (6379) and MinIO (9000/9001) below are still bound to
+# HTTP 500. Redis (6379) and MinIO (9000/9001) are now bound to
 # 0.0.0.0 with their image-default creds; if your dev box is
-# internet-reachable, edit them to `127.0.0.1:6379:6379` etc. before
-# `make db-up`. CI runners we use are NATed in 10.x/192.168.x and are
+# internet-reachable, they only listen on the host loopback; expose via SSH tunnel if you
+# need remote access. CI runners we use are NATed in 10.x/192.168.x and are
 # safe as-is.
 
 services:
@@ -46,7 +50,7 @@ services:
     container_name: bidwriter-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     volumes:
       - redis_data:/data
@@ -64,8 +68,8 @@ services:
     container_name: bidwriter-minio
     restart: unless-stopped
     ports:
-      - "9000:9000"   # API
-      - "9001:9001"   # Console
+      - "127.0.0.1:9000:9000"   # API
+      - "127.0.0.1:9001:9001"   # Console
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin

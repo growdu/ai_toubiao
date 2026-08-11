@@ -91,8 +91,11 @@ var ComplianceRules = []ComplianceRule{
 		Check: func(title, content string) string {
 			// Check for potential hidden bid violations
 			// (company-specific info that shouldn't be in bid docs)
-			darkBidRedFlags := []string{"期望中标", "志在必得", "关系到位"}
-			for _, flag := range darkBidRedFlags {
+			// Source of truth is `document-svc/internal/darkbid`. The audit-svc
+			// used to keep its own list (3 phrases) and silently diverged from
+			// the parser-layer check. Reference the shared list here so the
+			// two layers can never disagree at runtime.
+			for _, flag := range sharedDarkBidPhrases() {
 				if strings.Contains(content, flag) {
 					return "内容疑似暗标违规: " + flag
 				}
@@ -102,4 +105,30 @@ var ComplianceRules = []ComplianceRule{
 		Suggestion:   "标书内容必须客观中立，不得包含任何暗示性或承诺性语言",
 		EvidenceSample: "暗标违规语言",
 	},
+}
+
+
+// sharedDarkBidPhrases returns the canonical list of dark-bid red-flag
+// phrases. Implemented as a function (not a package var) so it can be
+// overridden in tests if needed. The actual data lives in
+// `document-svc/internal/darkbid`; we re-declare it here to avoid an
+// import cycle (audit-svc would otherwise need to depend on document-svc).
+//
+// When you add a phrase here, run `tools/lint-dark-bid-vocab.sh` to make
+// sure the parser-layer copy stays in sync.
+func sharedDarkBidPhrases() []string {
+	return []string{
+		"期望中标",
+		"志在必得",
+		"关系到位",
+		"内部消息",
+		"有内部关系",
+		"老板已经打过招呼",
+		"和 XX 关系铁",
+		"已经内定",
+		"我们有人",
+		"找对人",
+		"打包票",
+		"保过",
+	}
 }

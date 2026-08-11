@@ -111,11 +111,21 @@ type ParseResult struct {
 	// 暗标规则
 	DarkLabelRules []string `json:"dark_label_rules,omitempty"`
 
-	// 解析元数据
+	// DarkBidWarning mirrors darkbid.Warning. It is duplicated here to avoid an
+// import cycle: the darkbid package has no Go deps, but parser.go (which
+// references this struct) imports darkbid. We copy the JSON shape so the
+// wire-level API stays the same.
+type DarkBidWarning struct {
+	Phrase string `json:"phrase"`
+	Count  int    `json:"count"`
+}
+
+// 解析元数据
 	PageCount    int               `json:"page_count,omitempty"`
 	ParsedAt     time.Time         `json:"parsed_at"`
 	ParserModel  string            `json:"parser_model,omitempty"`
 	RawTextSize  int               `json:"raw_text_size,omitempty"`
+	DarkBidWarnings []DarkBidWarning   `json:"dark_bid_warnings,omitempty"`
 	Metadata     json.RawMessage   `json:"metadata,omitempty"`
 }
 

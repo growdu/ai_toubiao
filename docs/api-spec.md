@@ -135,7 +135,12 @@ response:
               format: uuid
             status:
               type: string
-              enum: [pending, planning, awaiting_review_1, writing, auditing, awaiting_review_2, assembling, awaiting_review_3, exporting, completed, failed, paused]
+              enum: [pending, parsing, outlining, facts, generating, awaiting_review, auditing, exporting, done, failed, cancelled, paused]
+              description: |-
+                pending → parsing → outlining → facts → generating →
+                awaiting_review → auditing → exporting → done。
+                `facts` 由 fact_filling worker 注入 bid_jobs.parse_result.facts；
+                `awaiting_review` 是 HIL 暂停点（approve / reject）。
             progress:
               type: object
               properties:
@@ -236,6 +241,91 @@ response:
 ---
 
 # 三、章节管理接口
+
+## 2.6 标书事实（fact_filling 输出）
+
+```yaml
+GET /api/v1/bids/{bid_job_id}/facts
+description: |
+  返回 fact_filling worker 抽取的结构化事实。在工作流状态进入 `facts` 后
+  调用方应轮询本接口；结果持久化于 bid_jobs.parse_result.facts。
+response:
+  200:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            data:
+              type: object
+              properties:
+                issuer:
+                  type: string
+                deadline:
+                  type: string
+                  format: date
+                budget:
+                  type: string
+                project_name:
+                  type: string
+                industry:
+                  type: string
+                starred_clauses:
+                  type: array
+                  items: { type: string }
+                requirements:
+                  type: array
+                  items: { type: string }
+                dark_bid_flags:
+                  type: array
+                  items: { type: string }
+                generated_at:
+                  type: string
+                  format: date-time
+                source:
+                  type: string
+                  enum: [router, regex-fallback]
+  404:
+    description: 事实尚未生成（工作流尚未进入 facts 状态或 worker 未启动）
+```
+
+> 实现说明：本端点读取 `bid_jobs.parse_result.facts`；如字段不存在则返回 404。
+> 客户端可同时订阅 `/api/v1/bids/{id}/events` 中的 `state→facts` 转换事件来
+> 触发重试。
+
+## 2.7 章节人工审核（HIL）
+
+```yaml
+POST /api/v1/bids/{bid_job_id}/chapters/{chapter_id}/approve
+description: 标记章节为已审核，触发审计阶段。
+response:
+  200: { description: 成功；返回 updated_at }
+
+POST /api/v1/bids/{bid_job_id}/chapters/{chapter_id}/reject
+description: 把章节退回 planned 队列，记录 reject 原因。
+request:
+  content_type: application/json
+  fields:
+    reason: { type: string, description: 退回原因，≤500 字符 }
+response:
+  200: { description: 成功 }
+```
+
+## 2.8 解析结果中的暗标警告
+
+document-svc 在 `doParse` 完成后会同步扫描暗标短语，输出
+`dark_bid_warnings` 数组（见 `backend/services/document-svc/internal/darkbid`）。
+前端应在本字段非空时高亮对应短语，并允许用户在"解析结果"面板里查看
+提示与原因；不要等审计阶段才发现。
+
+```json
+{
+  "project_name": "智慧城市基础平台",
+  "dark_bid_warnings": [
+    { "phrase": "志在必得", "count": 2 }
+  ]
+}
+```
 
 ## 3.1 获取章节大纲
 

@@ -136,13 +136,162 @@ jobs:
       - name: mkdocs build --strict
         run: mkdocs build --strict --clean
 
+
+
+
+  # ───────────────────────────────────────────────────────────
+  # 端到端冒烟：登录、创建项目、创建标书、推进到 facts
+  # ───────────────────────────────────────────────────────────
+  e2e-smoke:
+    name: E2E smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bidwriter
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bring up the local stack
+        working-directory: backend
+        run: |
+          ./scripts/start-stack.sh start
+      - name: Run smoke
+        env:
+          API_GATEWAY_URL: http://127.0.0.1:7080
+        run: bash tests/e2e/full_bid_smoke.sh
+
+  # ───────────────────────────────────────────────────────────
+  # 性能回归（bench-guard）：检测 service 改动是否引入 perf 回退
+  # ───────────────────────────────────────────────────────────
+  bench-guard:
+    name: Bench guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bidwriter
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_DSN: postgres://postgres:postgres@localhost:5432/bidwriter?sslmode=disable
+      REDIS_ADDR: localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+      - name: Run benchmarks (write to bench/current.txt)
+        working-directory: backend
+        run: |
+          go test -run=^$ -bench=. -benchmem ./services/api-gateway/... ./services/workflow-svc/... ./shared/... 2>bench.err 1>bench/current.txt
+      - name: bench-guard
+        working-directory: backend
+        run: |
+          set -e
+          if [[ ! -f bench/baseline/baseline.txt ]]; then
+            echo "::notice::no baseline; skipping regression check (run \`make bench-baseline\` to create one)"
+            exit 0
+          fi
+          go run ./scripts/bench-guard \
+            --baseline bench/baseline/baseline.txt \
+            --current   bench/current.txt \
+            --threshold 20
+
+  # ───────────────────────────────────────────────────────────
+  # 后端 Go 单元测试：覆盖所有服务
+  # ───────────────────────────────────────────────────────────
+  go-test:
+    name: Go test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bidwriter
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_DSN: postgres://postgres:postgres@localhost:5432/bidwriter?sslmode=disable
+      REDIS_ADDR: localhost:6379
+      JWT_SECRET: test-secret-do-not-use
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+      - name: Run go vet
+        working-directory: backend
+        run: go vet ./...
+      - name: Run go test
+        working-directory: backend
+        run: go test -count=1 -short ./...
+
+  # ───────────────────────────────────────────────────────────
+  # 前端 Vitest：覆盖 web/src 全部组件
+  # ───────────────────────────────────────────────────────────
+  web-test:
+    name: Web test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+      - name: Install pnpm
+        run: corepack enable && corepack prepare pnpm@9 --activate
+      - name: Install deps
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Run pnpm test
+        working-directory: web
+        run: pnpm test
+      - name: Run typecheck
+        working-directory: web
+        run: pnpm exec tsc --noEmit
+
+
   # ───────────────────────────────────────────────────────────
   # 总状态：所有必须任务通过才算成功
   # ───────────────────────────────────────────────────────────
   ci-success:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [structure, markdown-lint, mermaid-lint, mkdocs-build]
+    needs: [structure, markdown-lint, mermaid-lint, mkdocs-build, go-test, web-test]
     if: always()
     steps:
       - name: Check required jobs passed
@@ -161,6 +310,14 @@ jobs:
           fi
           if [[ "${{ needs.mkdocs-build.result }}" != "success" ]]; then
             echo "::error::mkdocs-build job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.go-test.result }}" != "success" ]]; then
+            echo "::error::go-test job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.web-test.result }}" != "success" ]]; then
+            echo "::error::web-test job failed"
             exit 1
           fi
           echo "All required CI checks passed."

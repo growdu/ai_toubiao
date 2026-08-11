@@ -29,6 +29,10 @@ func (f *fakeEnqueuer) EnqueueChaptersForBid(context.Context, uuid.UUID, uuid.UU
 	f.chaptersCalled = true
 	return nil
 }
+func (f *fakeEnqueuer) EnqueueFactFill(_ context.Context, _, _, _ uuid.UUID) error {
+	return nil
+}
+
 func (f *fakeEnqueuer) EnqueueChapter(_ context.Context, _, _, _, _ uuid.UUID, title, prompt string) error {
 	f.chapterCalled = true
 	f.chapterCallTitle = title

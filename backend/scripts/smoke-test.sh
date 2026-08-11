@@ -91,6 +91,89 @@ echo
 echo "[4] workflow-svc through gateway"
 code=$(req GET /api/v1/bids)
 assert_eq "list bids 200" 200 "$code"
+# create a bid to hang materials off
+code=$(req POST /api/v1/bids \
+  -H "Content-Type: application/json" \
+  -d "{\"project_id\":\"${NEW_PROJ}\"}")
+assert_eq "create bid 201" 201 "$code"
+BID_ID=$(http_body | jq -r '.data.id // .id // empty')
+echo "  new bid id: $BID_ID"
+echo
+
+# ---- 4b. bid_materials CRUD (workflow-svc material_handlers) ----
+# Exercises the new multi-kind materials table end-to-end through the
+# gateway: create (text) x2 kinds, summary aggregation, single get, note
+# update, delete. parse-materials is intentionally left out because it
+# fans out to router-svc and depends on a configured LLM key.
+echo "[4b] bid_materials CRUD through gateway"
+MAT_BODY=$(mktemp)
+mat_status() { curl -s -o "$MAT_BODY" -w '%{http_code}' "$@"; }
+
+echo "  list (empty initially)"
+code=$(mat_status -X GET "$GATEWAY/api/v1/bids/${BID_ID}/materials" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}")
+assert_eq "list materials 200" 200 "$code"
+
+echo "  create tender material (text)"
+code=$(mat_status -X POST "$GATEWAY/api/v1/bids/${BID_ID}/materials" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}" \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"tender","source_type":"text","content_text":"本项目为华能光伏EPC工程招标，工期180天","note":"smoke tender"}')
+assert_eq "create tender 201" 201 "$code"
+MAT1=$(jq -r '.data.id // .id // empty' < "$MAT_BODY")
+echo "  tender material: $MAT1"
+
+echo "  create boq material (text)"
+code=$(mat_status -X POST "$GATEWAY/api/v1/bids/${BID_ID}/materials" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}" \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"boq","source_type":"text","content_text":"光伏组件 550Wp 12000块 逆变器 100kW 30台","note":"smoke boq"}')
+assert_eq "create boq 201" 201 "$code"
+MAT2=$(jq -r '.data.id // .id // empty' < "$MAT_BODY")
+echo "  boq material: $MAT2"
+
+echo "  summary (per-kind aggregation)"
+code=$(mat_status -X GET "$GATEWAY/api/v1/bids/${BID_ID}/materials/summary" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}")
+assert_eq "summary 200" 200 "$code"
+total=$(jq -r '.data.total // 0' < "$MAT_BODY")
+assert_eq "summary total = 2" 2 "$total"
+boq_count=$(jq -r '.data.by_kind.boq.count // 0' < "$MAT_BODY")
+assert_eq "summary boq count = 1" 1 "$boq_count"
+
+echo "  get single material"
+code=$(mat_status -X GET "$GATEWAY/api/v1/bids/${BID_ID}/materials/${MAT1}" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}")
+assert_eq "get material 200" 200 "$code"
+got_kind=$(jq -r '.data.kind // empty' < "$MAT_BODY")
+assert_eq "get material kind = tender" tender "$got_kind"
+
+echo "  update material note"
+code=$(mat_status -X PUT "$GATEWAY/api/v1/bids/${BID_ID}/materials/${MAT1}" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}" \
+  -H "Content-Type: application/json" \
+  -d '{"note":"smoke tender updated"}')
+assert_eq "update material 200" 200 "$code"
+got_note=$(jq -r '.data.note // empty' < "$MAT_BODY")
+assert_eq "note updated" "smoke tender updated" "$got_note"
+
+echo "  delete material"
+code=$(mat_status -X DELETE "$GATEWAY/api/v1/bids/${BID_ID}/materials/${MAT2}" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}")
+assert_eq "delete material 204" 204 "$code"
+# deleting again should 404 (soft-delete hides it)
+code=$(mat_status -X GET "$GATEWAY/api/v1/bids/${BID_ID}/materials/${MAT2}" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "X-Tenant-Id: ${TENANT}")
+assert_eq "get deleted material 404" 404 "$code"
+rm -f "$MAT_BODY"
 echo
 
 # ---- 5. knowledge ----

@@ -1,3 +1,13 @@
+
+export interface DarkBidWarning {
+  phrase: string
+  count: number
+}
+
+export interface BidParseResult {
+  dark_bid_warnings?: DarkBidWarning[]
+  facts?: Record<string, unknown>
+}
 import api from './client'
 
 export interface BidJob {

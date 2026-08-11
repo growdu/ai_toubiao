@@ -10,6 +10,9 @@ const (
 	TaskAudit = "workflow:audit"
 	// TaskExport enqueues document export.
 	TaskExport = "workflow:export"
+	// TaskFactFill enqueues the fact-filling step that sits between
+	// outline approval and chapter generation. See fact_filling.go.
+	TaskFactFill = "workflow:fact_fill"
 )
 
 // Queue names for Asynq.
@@ -18,4 +21,7 @@ const (
 	QueueChapter  = "chapter"
 	QueueAuditor  = "auditor"
 	QueueExporter = "exporter"
+	// QueueFacts is the dedicated queue for fact-filling so it can be
+	// rate-limited independently from the (much heavier) chapter queue.
+	QueueFacts = "facts"
 )

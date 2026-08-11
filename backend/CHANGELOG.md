@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [Unreleased — current] (additions over last set of PRs)
+
+### Added
+- **fact_filling worker** (`workflow-svc`): new Asynq task `workflow:fact_fill` on
+  queue `facts` that runs between `outlining` and `generating`. Calls
+  router-svc to extract structured facts (issuer, deadline, budget,
+  starred clauses, requirements, dark-bid flags) and writes them back to
+  `bid_jobs.parse_result.facts`. Falls back to a regex extractor if the
+  router is unreachable so the pipeline never blocks. Includes
+  `fact_filling_test.go` covering `extractJSON`, `flattenText`,
+  `extractViaRegex`, and the EnqueueFactFill payload round-trip.
+- **Dark-bid pre-audit detection** (`document-svc/internal/darkbid`): a
+  standalone, dependency-free package with 12 red-flag phrases. The
+  parser now surfaces `parse_result.dark_bid_warnings` immediately,
+  fulfilling FR-3.1-F. The audit-svc dark-bid rule now reads the same
+  list via `sharedDarkBidPhrases()` — single source of truth, enforced
+  by `tools/lint-dark-bid-vocab.sh`.
+- **CI**: new `go-test` and `web-test` jobs run on every PR. `go-test`
+  brings up a PG + Redis service container; `web-test` runs `pnpm test`
+  plus `tsc --noEmit`. Both feed into the existing `ci-success`
+  aggregator. A new `bench-guard` job runs the perf regression check
+  (no-op until a baseline is committed under `backend/bench/baseline/`).
+- **E2E smoke** (`tests/e2e/full_bid_smoke.sh`): healthz → login →
+  create project → create bid → transition to `outlining` → transition
+  to `facts` (the new state). A new `e2e-smoke` CI job runs the
+  script after `start-stack.sh` boots the 11-service stack.
+- **Doc aggregation pages** (`docs/architecture/index.md`,
+  `docs/plan/index.md`): they were previously dead links in
+  `README.md` / `AGENTS.md`; the new pages point to the real source
+  under `backend/docs/`.
+- **`tools/lint-dark-bid-vocab.sh`**: lints the parser/audit-svc
+  dark-bid phrase lists stay in sync. Returns 1 on drift.
+- **Public API docs**: `docs/api-spec.md` now documents the new
+  `facts` state, the proposed `GET /bids/{id}/facts` endpoint, the
+  HIL approve/reject endpoints, and the `dark_bid_warnings` field.
+
+### Changed
+- **Local dev stack security**: `backend/docker-compose.yml` now binds
+  Redis 6379 and MinIO 9000/9001 to `127.0.0.1` only. The SECURITY
+  NOTE block has been rewritten to reflect the new defaults.
+  `backend/scripts/start-stack.sh` defaults `REDIS_URL` to the new
+  6379 host port and documents the 9100→9000 host mapping.
+- **`Enqueuer` interface**: now exposes `EnqueueFactFill`. The
+  `AsynqEnqueuer`, `noopEnqueuer`, and `fakeEnqueuer` in tests all
+  implement it. `dispatchOnTransition` adds a `StateFacts` case so
+  the new worker is enqueued automatically.
+
+### Cleanup
+- **`.gitignore`**: `backend/.run/pids/`, `backend/services/doc-gen/docgen.db`,
+  and transient `bench/current.txt` / `*.err` are now ignored.
+  The previously-tracked PID files were removed from the index with
+  `git rm --cached`.
+
+### Migration notes
+- No schema migration. `bid_jobs.parse_result.facts` is a new optional
+  JSONB key; existing rows simply lack it.
+- Frontend callers reading `Bid.parse_result` should tolerate a missing
+  `facts` key (treat as "not yet generated").
+- Operators upgrading the dev stack: `docker compose down && docker
+  compose up -d` to pick up the new port bindings. The legacy 0.0.0.0
+  bindings are no longer used; remote access requires an SSH tunnel.
+
 ### Fixed
 - **材料解析抽取为空**：4 步向导"审核解析结果"页报"AI 未抽取到结构化字段"。根因为链式配置/代码缺陷：① `workflow-svc` 的 `ROUTER_URL` 默认指向自身 (8083) 而非 router-svc (8085)，`callParserForKind` 请求打到自身返回 404；② router-svc 未加载 `configs/routes.yaml`（相对路径在 `backend/` 下找不到），回退全 mock 的 `DefaultRoutes`；③ `ANTHROPIC_API_KEY` 未从 `ANTHROPIC_AUTH_TOKEN` 映射，anthropic provider 未注册；④ `callParserForKind` 发送的 task `rfp_parse_<kind>` 与路由表精确项 `rfp_parse` 不匹配。修复：`material_handlers.go` task 改为 `rfp_parse`；`config.go` 默认 `ROUTER_URL` 改为 8085；`start-services.sh` 修正 `ROUTER_URL` 并补 `ROUTES_CONFIG_PATH` 与 `ANTHROPIC_API_KEY` 映射。
 - **大纲生成失败**：`outline_generate` 路由 primary 为 deepseek、fallback 为 openai，在仅配置 anthropic 的环境下两者均未注册导致 502。修复：`routes.yaml` 为 `outline_generate` 追加 anthropic 作为末位 fallback（router 跳过未注册 provider 后落到 anthropic），保留 deepseek 优先的成本意图。

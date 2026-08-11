@@ -29,3 +29,13 @@ backend/services/*/bin/
 
 # Test data (large binary bid input files, not for repo)
 examples/
+
+# ─── BidWriter runtime state (do not commit) ─────────────────────────
+# Services write their live PIDs here; they are recreated on every boot.
+backend/.run/pids/
+# doc-gen CLI's local SQLite store; never commit user data.
+backend/services/doc-gen/docgen.db
+# Bench artifacts (keep baseline/ but ignore current + logs).
+backend/bench/current.txt
+backend/bench/*.err
+# mkdocs site (already in earlier block) is rebuilt by CI.

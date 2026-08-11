@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bidwriter/services/document-svc/internal/darkbid"
+
 	"github.com/bidwriter/services/document-svc/internal/model"
 	"github.com/bidwriter/services/document-svc/internal/storage"
 	"github.com/bidwriter/services/document-svc/internal/store"
@@ -181,6 +183,17 @@ func (p *ParserService) doParse(ctx context.Context, docID uuid.UUID) (*model.Pa
 	}
 
 	result.RawTextSize = len(text)
+	// Pre-audit dark-bid warnings. The audit-svc has the canonical rule
+	// set, but surfacing the same vocabulary here means the frontend can
+	// highlight flagged text the moment parsing finishes — no need to
+	// wait for the (much later) audit stage. See
+	// docs/requirements-spec.md §3.1 FR-3.1-F for the requirement.
+	result.DarkBidWarnings = toDarkBidWarnings(darkbid.Scan(text))
+	if len(result.DarkBidWarnings) > 0 {
+		p.log.Warn("parse: dark-bid phrases detected",
+			slog.String("doc_id", docID.String()),
+			slog.Int("count", len(result.DarkBidWarnings)))
+	}
 	p.log.Info("parse complete", slog.String("doc_id", docID.String()), slog.Int("text_size", len(text)))
 	return result, nil
 }
@@ -383,4 +396,16 @@ func (p *ParserService) GetParseResult(ctx context.Context, docID uuid.UUID) (*m
 // statusPtr returns a pointer to a DocumentStatus (helper for UpdateRequest).
 func statusPtr(s model.DocumentStatus) *model.DocumentStatus {
 	return &s
+}
+
+// toDarkBidWarnings converts darkbid.Warning into the model-side copy.
+func toDarkBidWarnings(ws []darkbid.Warning) []model.DarkBidWarning {
+	if len(ws) == 0 {
+		return nil
+	}
+	out := make([]model.DarkBidWarning, len(ws))
+	for i, w := range ws {
+		out[i] = model.DarkBidWarning{Phrase: w.Phrase, Count: w.Count}
+	}
+	return out
 }

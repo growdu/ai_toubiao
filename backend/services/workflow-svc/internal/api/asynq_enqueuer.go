@@ -93,3 +93,9 @@ func (e *AsynqEnqueuer) EnqueueAudit(ctx context.Context, workflowID, bidJobID, 
 func (e *AsynqEnqueuer) EnqueueExport(ctx context.Context, workflowID, bidJobID, tenantID uuid.UUID, format string, templateID uuid.UUID) error {
 	return workers.EnqueueExport(ctx, e.client, workflowID, bidJobID, tenantID, format, templateID)
 }
+
+// EnqueueFactFill dispatches the fact-filling task. Idempotent: re-enqueue
+// is safe because the worker overwrites bid_jobs.parse_result.facts.
+func (e *AsynqEnqueuer) EnqueueFactFill(ctx context.Context, workflowID, bidJobID, tenantID uuid.UUID) error {
+	return workers.EnqueueFactFill(ctx, e.client, workflowID, bidJobID, tenantID)
+}

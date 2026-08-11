@@ -20,6 +20,7 @@ func SetupServer(log *slog.Logger, pool *pgxpool.Pool, cfg Config) *asynq.Server
 				QueueChapter:  10,
 				QueueAuditor:  2,
 				QueueExporter: 2,
+				QueueFacts:    2,
 			},
 			Logger: asynqLogger{log: log},
 		},
@@ -50,6 +51,10 @@ func Serve(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, cfg Config
 	mux.HandleFunc(TaskExport, func(ctx context.Context, t *asynq.Task) error {
 		exporter := NewExportWorker(log, pool, cfg)
 		return exporter.Process(ctx, t)
+	})
+	mux.HandleFunc(TaskFactFill, func(ctx context.Context, t *asynq.Task) error {
+		ff := NewFactFillWorker(log, pool, cfg)
+		return ff.Process(ctx, t)
 	})
 
 	log.Info("workers: starting Asynq server",
