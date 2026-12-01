@@ -3,6 +3,8 @@ package workers
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestExtractJSON(t *testing.T) {
@@ -27,14 +29,14 @@ func TestExtractJSON(t *testing.T) {
 func TestFlattenText(t *testing.T) {
 	inner := map[string]any{
 		"project_name": "智慧城市",
-		"industry":      "政务",
-		"requirements":  []any{"稳定性", "≥99.9%"},
-		"empty":         "",
-		"unknown":       42,
+		"industry":     "政务",
+		"requirements": []any{"稳定性", "≥99.9%"},
+		"empty":        "",
+		"unknown":      42,
 	}
 	got := flattenText(inner)
 	for _, want := range []string{"智慧城市", "政务", "稳定性", "≥99.9%"} {
-		if !contains(got, want) {
+		if !containsStr(got, want) {
 			t.Errorf("flattenText missing %q in %q", want, got)
 		}
 	}
@@ -103,7 +105,8 @@ func TestEnqueueFactFill_MarshalsPayload(t *testing.T) {
 	}
 }
 
-func contains(s, sub string) bool {
+// containsStr reports whether sub occurs anywhere in s.
+func containsStr(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {
 			return true
@@ -111,13 +114,18 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
-package workers
 
-import (
-	"testing"
-
-	"github.com/google/uuid"
-)
+// contains reports whether list holds an entry equal to item. The facts
+// extractor stores the matched flag verbatim ("★", "志在必得", …), so an
+// exact match is what the assertions below are after.
+func contains(list []string, item string) bool {
+	for _, v := range list {
+		if v == item {
+			return true
+		}
+	}
+	return false
+}
 
 func mustUUID(t *testing.T, s string) uuid.UUID {
 	t.Helper()

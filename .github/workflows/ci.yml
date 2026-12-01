@@ -254,10 +254,20 @@ jobs:
           cache: true
       - name: Run go vet
         working-directory: backend
-        run: go vet ./...
+        # `./...` cannot be used here: Go resolves the pattern against the
+        # main modules listed in go.work, and `backend/` itself is not one of
+        # them — the command fails with "directory prefix . does not contain
+        # modules listed in go.work". Iterate the modules instead.
+        run: |
+          for d in $(go list -m -f '{{.Dir}}'); do
+            (cd "$d" && go vet ./...) || exit 1
+          done
       - name: Run go test
         working-directory: backend
-        run: go test -count=1 -short ./...
+        run: |
+          for d in $(go list -m -f '{{.Dir}}'); do
+            (cd "$d" && go test -count=1 -short ./...) || exit 1
+          done
 
   # ───────────────────────────────────────────────────────────
   # 前端 Vitest：覆盖 web/src 全部组件
