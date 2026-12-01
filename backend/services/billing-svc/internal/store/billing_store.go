@@ -146,7 +146,6 @@ func (s *Store) GetBudget(ctx context.Context, month string) (*model.Budget, err
 	return &b, err
 }
 
-
 // UpdateTenantPlan sets the tenant's plan column (free/pro/enterprise).
 // The CHECK constraint on tenants.plan guarantees we can only insert
 // one of the three known tiers, so a bad value here errors out at the

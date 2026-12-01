@@ -20,14 +20,14 @@ import (
 // fakeMinioClient records all operations and returns whatever the test
 // pre-programmed. It is wired into MinIOStorage via newMinIOWithClient.
 type fakeMinioClient struct {
-	mu         sync.Mutex
-	puts       []putRecord
-	gets       []string
-	deletes    []string
-	objects    map[string][]byte // key -> body
-	putErr     error
-	getErr     error
-	deleteErr  error
+	mu        sync.Mutex
+	puts      []putRecord
+	gets      []string
+	deletes   []string
+	objects   map[string][]byte // key -> body
+	putErr    error
+	getErr    error
+	deleteErr error
 }
 
 type putRecord struct {

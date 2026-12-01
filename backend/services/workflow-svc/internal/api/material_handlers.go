@@ -575,8 +575,8 @@ func (h *MaterialHandlers) callParserForKind(ctx context.Context, tenantID uuid.
 		return json.RawMessage(`{}`)
 	}
 	body := map[string]any{
-		"tenant_id":  tenantID,
-		"task":       "rfp_parse",
+		"tenant_id": tenantID,
+		"task":      "rfp_parse",
 		"messages": []map[string]string{
 			{"role": "system", "content": "你是标书材料解析助手，只输出 JSON。"},
 			{"role": "user", "content": prompt},

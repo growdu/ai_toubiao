@@ -16,11 +16,11 @@ import (
 // OpenAICompatible implements Provider against the OpenAI /v1/chat/completions
 // protocol. It covers OpenAI, DeepSeek, Ollama, and any other OpenAI-shaped API.
 type OpenAICompatible struct {
-	name     string
-	baseURL  string
-	apiKey   string
-	client   *http.Client
-	pricing  Pricing
+	name    string
+	baseURL string
+	apiKey  string
+	client  *http.Client
+	pricing Pricing
 }
 
 // Pricing describes per-token USD rates.

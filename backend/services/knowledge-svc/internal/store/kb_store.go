@@ -272,9 +272,9 @@ func rrfFuse(vecHits, bmHits []model.KBSearchResult, topK int) []model.KBSearchR
 
 	// Sort by descending fused score, then by first-seen order (stable).
 	type scored struct {
-		id     uuid.UUID
+		id         uuid.UUID
 		firstOrder int
-		score  float64
+		score      float64
 	}
 	firstSeen := make(map[uuid.UUID]int, len(order))
 	for i, id := range order {
@@ -305,6 +305,7 @@ func rrfFuse(vecHits, bmHits []model.KBSearchResult, topK int) []model.KBSearchR
 	}
 	return out
 }
+
 // SearchChunks performs vector similarity search.
 //
 // How the []float32 -> vector(1536) wire transition works:

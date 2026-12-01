@@ -90,8 +90,8 @@ func (f *fakeParser) GetParseResult(ctx context.Context, id uuid.UUID) (*model.P
 
 // fakeExporter is a fake DocumentExporter.
 type fakeExporter struct {
-	exportFn  func(ctx context.Context, req *service.ExportRequest) (*service.ExportResult, error)
-	lastReq   *service.ExportRequest
+	exportFn func(ctx context.Context, req *service.ExportRequest) (*service.ExportResult, error)
+	lastReq  *service.ExportRequest
 }
 
 func (f *fakeExporter) Export(ctx context.Context, req *service.ExportRequest) (*service.ExportResult, error) {
@@ -116,7 +116,9 @@ func newRig() *docRig {
 		createFn: func(context.Context, *model.Document) error { return nil },
 		getFn:    func(context.Context, uuid.UUID) (*model.Document, error) { return nil, store.ErrNotFound },
 		listFn:   func(context.Context, *uuid.UUID, int, *uuid.UUID) ([]*model.Document, error) { return nil, nil },
-		updateFn: func(context.Context, uuid.UUID, *model.UpdateRequest) (*model.Document, error) { return nil, store.ErrNotFound },
+		updateFn: func(context.Context, uuid.UUID, *model.UpdateRequest) (*model.Document, error) {
+			return nil, store.ErrNotFound
+		},
 		deleteFn: func(context.Context, uuid.UUID) error { return store.ErrNotFound },
 	}
 	fp := &fakeParser{
@@ -266,7 +268,7 @@ func TestUpdate_Success(t *testing.T) {
 		}
 		return &model.Document{ID: id, Name: *req.Name}, nil
 	}
-w := r.do(http.MethodPatch, "/api/v1/documents/"+id.String(),
+	w := r.do(http.MethodPatch, "/api/v1/documents/"+id.String(),
 		map[string]any{"name": "new name", "version": 1}, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())

@@ -30,7 +30,7 @@ func (f *fakeSMTPDialer) SendMail(_ context.Context, addr string, msg []byte) er
 // fakeTransport records each POST for assertion and can be programmed
 // with a per-URL response (status code + body).
 type fakeTransport struct {
-	calls    []transportCall
+	calls     []transportCall
 	responder func(url string, body []byte) (int, []byte, error)
 }
 
@@ -68,7 +68,7 @@ func reqEmail(addr, subject, body string) *model.SendRequest {
 func TestNotifier_Email_BuildsMIMEAndSends(t *testing.T) {
 	dialer := &fakeSMTPDialer{}
 	n := newTestNotifier(dialer, &fakeTransport{})
-	if err :=	n.Email(context.Background(), reqEmail("alice@example.com", "Hello", "Body line 1\nLine 2")); err != nil {
+	if err := n.Email(context.Background(), reqEmail("alice@example.com", "Hello", "Body line 1\nLine 2")); err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if len(dialer.calls) != 1 {
@@ -120,7 +120,7 @@ func TestNotifier_Email_UnicodeSubject_EncodesAsRFC2047(t *testing.T) {
 func TestNotifier_Email_SMTPSendError_Propagates(t *testing.T) {
 	dialer := &fakeSMTPDialer{sendErr: errors.New("smtp 421 try later")}
 	n := newTestNotifier(dialer, &fakeTransport{})
-	err :=	n.Email(context.Background(), reqEmail("a@b.com", "S", "B"))
+	err := n.Email(context.Background(), reqEmail("a@b.com", "S", "B"))
 	if err == nil || !strings.Contains(err.Error(), "smtp 421") {
 		t.Errorf("err = %v, want smtp 421 wrapped", err)
 	}
@@ -129,7 +129,7 @@ func TestNotifier_Email_SMTPSendError_Propagates(t *testing.T) {
 func TestNotifier_Email_MissingAddress_ReturnsError(t *testing.T) {
 	dialer := &fakeSMTPDialer{}
 	n := newTestNotifier(dialer, &fakeTransport{})
-	err :=	n.Email(context.Background(), reqEmail("", "S", "B"))
+	err := n.Email(context.Background(), reqEmail("", "S", "B"))
 	if err == nil {
 		t.Fatal("expected error for empty address")
 	}
@@ -147,7 +147,7 @@ func TestNotifier_DingTalk_PostsTextJSON(t *testing.T) {
 	web := &fakeTransport{}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
 	webhook := "https://oapi.dingtalk.com/robot/send?access_token=TOK"
-	err :=	n.DingTalk(context.Background(), &model.SendRequest{
+	err := n.DingTalk(context.Background(), &model.SendRequest{
 		Type:    model.TypeBidGenerated,
 		Channel: model.ChannelDingTalk,
 		UserID:  uuid.New(),
@@ -184,7 +184,7 @@ func TestNotifier_DingTalk_NonOKStatus_ReturnsError(t *testing.T) {
 		},
 	}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
-	err :=	n.DingTalk(context.Background(), &model.SendRequest{
+	err := n.DingTalk(context.Background(), &model.SendRequest{
 		Type: model.TypeBidGenerated, Channel: model.ChannelDingTalk,
 		UserID: uuid.New(), Subject: "S", Body: "B",
 		Address: "https://oapi.dingtalk.com/robot/send?access_token=x",
@@ -204,7 +204,7 @@ func TestNotifier_DingTalk_TransportError_Propagates(t *testing.T) {
 		},
 	}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
-	err :=	n.DingTalk(context.Background(), &model.SendRequest{
+	err := n.DingTalk(context.Background(), &model.SendRequest{
 		Type: model.TypeBidGenerated, Channel: model.ChannelDingTalk,
 		UserID: uuid.New(), Subject: "S", Body: "B",
 		Address: "https://oapi.dingtalk.com/robot/send?access_token=x",
@@ -223,7 +223,7 @@ func TestNotifier_WeCom_PostsTextJSON(t *testing.T) {
 		},
 	}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
-	err :=	n.WeCom(context.Background(), &model.SendRequest{
+	err := n.WeCom(context.Background(), &model.SendRequest{
 		Type:    model.TypeAuditCompleted,
 		Channel: model.ChannelWeCom,
 		UserID:  uuid.New(),
@@ -254,7 +254,7 @@ func TestNotifier_WeCom_ErrCodeNonZero_ReturnsError(t *testing.T) {
 		},
 	}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
-	err :=	n.WeCom(context.Background(), &model.SendRequest{
+	err := n.WeCom(context.Background(), &model.SendRequest{
 		Type: model.TypeAuditCompleted, Channel: model.ChannelWeCom,
 		UserID: uuid.New(), Subject: "S", Body: "B",
 		Address: "https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=x",
@@ -271,7 +271,7 @@ func TestNotifier_WeCom_TransportError_Propagates(t *testing.T) {
 		},
 	}
 	n := newTestNotifier(&fakeSMTPDialer{}, web)
-	err :=	n.WeCom(context.Background(), &model.SendRequest{
+	err := n.WeCom(context.Background(), &model.SendRequest{
 		Type: model.TypeAuditCompleted, Channel: model.ChannelWeCom,
 		UserID: uuid.New(), Subject: "S", Body: "B",
 		Address: "https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=x",

@@ -16,18 +16,18 @@ import (
 )
 
 type fakeNotifyService struct {
-	sendFn         func(ctx context.Context, req *model.SendRequest) error
-	listPrefFn     func(ctx context.Context) ([]*model.NotificationPreference, error)
-	createPrefFn   func(ctx context.Context, userID uuid.UUID, req *model.CreatePreferenceRequest) (*model.NotificationPreference, error)
-	updatePrefFn   func(ctx context.Context, id uuid.UUID, req *model.UpdatePreferenceRequest) error
-	deletePrefFn   func(ctx context.Context, id uuid.UUID) error
+	sendFn       func(ctx context.Context, req *model.SendRequest) error
+	listPrefFn   func(ctx context.Context) ([]*model.NotificationPreference, error)
+	createPrefFn func(ctx context.Context, userID uuid.UUID, req *model.CreatePreferenceRequest) (*model.NotificationPreference, error)
+	updatePrefFn func(ctx context.Context, id uuid.UUID, req *model.UpdatePreferenceRequest) error
+	deletePrefFn func(ctx context.Context, id uuid.UUID) error
 
-	lastSend        *model.SendRequest
-	lastCreateUser  uuid.UUID
-	lastCreateReq   *model.CreatePreferenceRequest
-	lastUpdateID    uuid.UUID
-	lastUpdateReq   *model.UpdatePreferenceRequest
-	lastDeleteID    uuid.UUID
+	lastSend       *model.SendRequest
+	lastCreateUser uuid.UUID
+	lastCreateReq  *model.CreatePreferenceRequest
+	lastUpdateID   uuid.UUID
+	lastUpdateReq  *model.UpdatePreferenceRequest
+	lastDeleteID   uuid.UUID
 }
 
 func (f *fakeNotifyService) Send(ctx context.Context, req *model.SendRequest) error {
@@ -57,8 +57,8 @@ type notifyRig struct {
 
 func newNotifyRig() *notifyRig {
 	fs := &fakeNotifyService{
-		sendFn:       func(context.Context, *model.SendRequest) error { return nil },
-		listPrefFn:   func(context.Context) ([]*model.NotificationPreference, error) { return nil, nil },
+		sendFn:     func(context.Context, *model.SendRequest) error { return nil },
+		listPrefFn: func(context.Context) ([]*model.NotificationPreference, error) { return nil, nil },
 		createPrefFn: func(context.Context, uuid.UUID, *model.CreatePreferenceRequest) (*model.NotificationPreference, error) {
 			return &model.NotificationPreference{ID: uuid.New()}, nil
 		},

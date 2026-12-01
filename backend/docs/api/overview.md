@@ -252,7 +252,7 @@ POST /api/v1/webhooks
 - `audit.completed`
 - `billing.invoice.created`
 
-详见：[webhook-subscriptions skill](https://github.com/yourorg/bidwriter/blob/main/docs/api/webhooks.md)（待补充）
+详见：[webhook-subscriptions skill](https://github.com/growdu/ai_toubiao/blob/main/docs/api/webhooks.md)（待补充）
 
 ---
 
@@ -288,7 +288,7 @@ Retry-After: 60
 官方 SDK：
 
 - **TypeScript**：`npm install @bidwriter/sdk`
-- **Go**：`go get github.com/yourorg/bidwriter-go`
+- **Go**：`go get github.com/growdu/ai_toubiao-go`
 - **Python**：`pip install bidwriter`（v1.1+）
 
 ---

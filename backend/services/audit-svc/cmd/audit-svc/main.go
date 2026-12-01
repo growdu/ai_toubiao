@@ -7,9 +7,10 @@
 //   - Generate audit reports with severity levels
 //
 // Endpoints:
-//   POST /api/v1/audit/bidjobs/{id}/report    — trigger audit for a bid job
-//   GET  /api/v1/audit/bidjobs/{id}/report    — get audit report
-//   POST /api/v1/audit/bidjobs/{id}/resolve   — resolve an audit issue
+//
+//	POST /api/v1/audit/bidjobs/{id}/report    — trigger audit for a bid job
+//	GET  /api/v1/audit/bidjobs/{id}/report    — get audit report
+//	POST /api/v1/audit/bidjobs/{id}/resolve   — resolve an audit issue
 package main
 
 import (

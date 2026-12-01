@@ -44,10 +44,10 @@ func NewCallLogBatcher(pool *pgxpool.Pool, interval time.Duration, maxBuffer int
 		maxBuffer = 100
 	}
 	b := &CallLogBatcher{
-		pool:      pool,
-		maxBuffer: maxBuffer,
-		interval:  interval,
-		stopCh:    make(chan struct{}),
+		pool:       pool,
+		maxBuffer:  maxBuffer,
+		interval:   interval,
+		stopCh:     make(chan struct{}),
 		onFlushErr: func(err error) { log.Printf("[router] batcher flush error: %v", err) },
 	}
 	b.wg.Add(1)

@@ -110,8 +110,8 @@ func (c *AnthropicClient) Chat(ctx context.Context, req *core.LLMRequest) (*core
 	}
 
 	var result struct {
-		Model    string `json:"model"`
-		Content  []struct {
+		Model   string `json:"model"`
+		Content []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`

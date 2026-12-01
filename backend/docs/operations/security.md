@@ -453,10 +453,10 @@ jobs:
 
 ```bash
 # Trivy 扫描镜像
-trivy image ghcr.io/yourorg/api-gateway:v0.1.0
+trivy image ghcr.io/growdu/api-gateway:v0.1.0
 
 # 看 Critical / High 漏洞
-trivy image --severity CRITICAL,HIGH ghcr.io/yourorg/api-gateway:v0.1.0
+trivy image --severity CRITICAL,HIGH ghcr.io/growdu/api-gateway:v0.1.0
 ```
 
 ### 3. 渗透测试

@@ -9,11 +9,11 @@ import (
 
 // Error is the wire format. Matches docs/api/errors.md.
 type Error struct {
-	Code            string         `json:"code"`
-	Message         string         `json:"message"`
-	Details         map[string]any `json:"details,omitempty"`
-	RequestID       string         `json:"request_id,omitempty"`
-	DocumentationURL string        `json:"documentation_url,omitempty"`
+	Code             string         `json:"code"`
+	Message          string         `json:"message"`
+	Details          map[string]any `json:"details,omitempty"`
+	RequestID        string         `json:"request_id,omitempty"`
+	DocumentationURL string         `json:"documentation_url,omitempty"`
 }
 
 // Response wraps Error in the standard envelope.

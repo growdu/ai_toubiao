@@ -115,6 +115,7 @@ func TestIntegration_ChunkInsertAndSearch(t *testing.T) {
 	assert.Equal(t, "needle", hits[0].Content, "needle embedding should rank #1")
 	assert.Greater(t, hits[0].Score, 0.99, "cosine sim of identical vectors ~ 1.0")
 }
+
 // TestIntegration_BM25Search verifies the new tsvector-backed full-text
 // search path. The trigger from migration 00013 must populate content_tsv
 // automatically; we assert that here by inserting chunks, waiting for the

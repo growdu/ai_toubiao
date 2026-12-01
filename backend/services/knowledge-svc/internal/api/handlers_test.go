@@ -20,12 +20,12 @@ import (
 // arguments so tests can assert on them, and lets each test pre-program
 // the return value or error per method.
 type fakeKB struct {
-	createFn   func(ctx context.Context, req *model.CreateMaterialRequest) (*model.KBMaterial, error)
-	listFn     func(ctx context.Context, category string, limit, offset int) ([]*model.KBMaterial, error)
-	getFn      func(ctx context.Context, id uuid.UUID) (*model.KBMaterial, error)
-	deleteFn   func(ctx context.Context, id uuid.UUID) error
-	searchFn   func(ctx context.Context, tid uuid.UUID, req *model.SearchRequest) (*model.SearchResponse, error)
-	ingestFn   func(ctx context.Context, req *model.IngestRequest) error
+	createFn func(ctx context.Context, req *model.CreateMaterialRequest) (*model.KBMaterial, error)
+	listFn   func(ctx context.Context, category string, limit, offset int) ([]*model.KBMaterial, error)
+	getFn    func(ctx context.Context, id uuid.UUID) (*model.KBMaterial, error)
+	deleteFn func(ctx context.Context, id uuid.UUID) error
+	searchFn func(ctx context.Context, tid uuid.UUID, req *model.SearchRequest) (*model.SearchResponse, error)
+	ingestFn func(ctx context.Context, req *model.IngestRequest) error
 
 	lastListCat   string
 	lastListLim   int

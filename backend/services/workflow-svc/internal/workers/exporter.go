@@ -1,7 +1,6 @@
 package workers
 
 import (
-	"strings"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -194,8 +194,8 @@ func (w *ExportWorker) callExportAPI(ctx context.Context, payload ExportPayload,
 // formatting). Returns the download URL.
 func (w *ExportWorker) callDocgenRender(ctx context.Context, payload ExportPayload, chapters []chapterExportData) (string, error) {
 	reqBody := map[string]any{
-		"title":   "投标文件",
-		"format":  payload.Format,
+		"title":    "投标文件",
+		"format":   payload.Format,
 		"chapters": chapters,
 	}
 	buf, _ := json.Marshal(reqBody)

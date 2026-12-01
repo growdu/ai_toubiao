@@ -11,11 +11,11 @@ import (
 // 该结构在 SQLite `docgen_tasks` 表中保存，用于在服务重启后仍能查询历史
 // 任务状态、下载已完成任务的产物，以及驱动 /assemble 重新渲染。
 type TaskRecord struct {
-	ID         string    `json:"id"`
-	Status     string    `json:"status"` // pending / running / done / failed
-	OutputPath string    `json:"output_path,omitempty"`
-	Error      string    `json:"error,omitempty"`
-	StartedAt  time.Time `json:"started_at"`
+	ID         string     `json:"id"`
+	Status     string     `json:"status"` // pending / running / done / failed
+	OutputPath string     `json:"output_path,omitempty"`
+	Error      string     `json:"error,omitempty"`
+	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// Issues 记录审计发现的问题数（非致命）。
 	Issues int `json:"issues,omitempty"`

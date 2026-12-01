@@ -25,9 +25,9 @@ import (
 	"github.com/bidwriter/services/doc-gen/internal/planner"
 	"github.com/bidwriter/services/doc-gen/internal/store"
 	"github.com/google/uuid"
-	"time"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
+	"time"
 )
 
 var (
@@ -168,8 +168,6 @@ func newLLMClient() llm.Client {
 
 }
 
-
-
 // buildPipeline 装配完整的 Pipeline。
 
 // puppeteerConfigPath 返回 puppeteer 配置路径，不存在则创建。
@@ -190,7 +188,7 @@ func buildPipeline(st *store.SQLiteStore) *core.Pipeline {
 
 	// Illustrator
 	var renderers []illustrator.Renderer
-renderers = append(renderers, &illustrator.MermaidRenderer{MmdcPath: cfg.MmdcPath, PuppeteerConfig: puppeteerConfigPath(), LLM: client})
+	renderers = append(renderers, &illustrator.MermaidRenderer{MmdcPath: cfg.MmdcPath, PuppeteerConfig: puppeteerConfigPath(), LLM: client})
 	renderers = append(renderers, &illustrator.DataChartRenderer{PythonPath: cfg.PythonPath, LLM: client})
 	renderers = append(renderers, &illustrator.AIImageRenderer{LLM: client})
 	renderers = append(renderers, &illustrator.TableRenderer{})

@@ -7,13 +7,14 @@
 //   - Tenant-scoped access (ADR-0001)
 //
 // Endpoints:
-//   POST   /api/v1/documents       (multipart/form-data: file, project_id, kind)
-//   POST   /api/v1/documents/json  (application/json — metadata-only)
-//   GET    /api/v1/documents?project_id=&limit=&cursor=
-//   GET    /api/v1/documents/{id}
-//   GET    /api/v1/documents/{id}/content
-//   PATCH  /api/v1/documents/{id}  (version required)
-//   DELETE /api/v1/documents/{id}
+//
+//	POST   /api/v1/documents       (multipart/form-data: file, project_id, kind)
+//	POST   /api/v1/documents/json  (application/json — metadata-only)
+//	GET    /api/v1/documents?project_id=&limit=&cursor=
+//	GET    /api/v1/documents/{id}
+//	GET    /api/v1/documents/{id}/content
+//	PATCH  /api/v1/documents/{id}  (version required)
+//	DELETE /api/v1/documents/{id}
 package main
 
 import (
@@ -31,8 +32,8 @@ import (
 	"github.com/bidwriter/services/document-svc/internal/config"
 	"github.com/bidwriter/services/document-svc/internal/middleware"
 	"github.com/bidwriter/services/document-svc/internal/service"
-	"github.com/bidwriter/services/document-svc/internal/store"
 	"github.com/bidwriter/services/document-svc/internal/storage"
+	"github.com/bidwriter/services/document-svc/internal/store"
 	"github.com/bidwriter/services/document-svc/internal/workers"
 	"github.com/bidwriter/shared/pkg/db"
 	sharedlogger "github.com/bidwriter/shared/pkg/logger"

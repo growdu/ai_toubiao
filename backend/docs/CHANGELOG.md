@@ -29,4 +29,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Real-time SSE progress
 - Knowledge base (3 layers)
 
-[Unreleased]: https://github.com/yourorg/bidwriter/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/growdu/ai_toubiao/compare/v0.1.0...HEAD

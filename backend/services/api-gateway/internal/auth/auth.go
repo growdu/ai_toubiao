@@ -65,10 +65,10 @@ type Claims struct {
 
 // Service handles authentication.
 type Service struct {
-	pool        *pgxpool.Pool
-	jwtSecret   []byte
-	accessTTL   time.Duration
-	refreshTTL  time.Duration
+	pool       *pgxpool.Pool
+	jwtSecret  []byte
+	accessTTL  time.Duration
+	refreshTTL time.Duration
 }
 
 // New creates a Service.
@@ -200,10 +200,10 @@ func (s *Service) RefreshTokens(refreshToken string) (access, refresh string, ex
 // even though the front-end also checks — a CLI / curl user shouldn't be
 // able to skip client validation.
 type RegisterRequest struct {
-	TenantName  string `json:"tenant_name"`    // display name, e.g. "建工集团投标部"
-	TenantSlug  string `json:"tenant_slug"`    // URL-safe identifier, e.g. "jiangong"; must match ^[a-z0-9-]{3,32}$
-	Email       string `json:"email"`          // login email
-	Password    string `json:"password"`       // must be 8..72 characters
+	TenantName  string `json:"tenant_name"`            // display name, e.g. "建工集团投标部"
+	TenantSlug  string `json:"tenant_slug"`            // URL-safe identifier, e.g. "jiangong"; must match ^[a-z0-9-]{3,32}$
+	Email       string `json:"email"`                  // login email
+	Password    string `json:"password"`               // must be 8..72 characters
 	DisplayName string `json:"display_name,omitempty"` // optional, defaults to local-part of email
 	InitialPlan string `json:"initial_plan,omitempty"` // optional, one of "free"|"pro"|"enterprise"; defaults to "free"
 }
@@ -221,13 +221,13 @@ type RegisteredResult struct {
 
 // Register creates a new tenant + owner account atomically. Steps:
 //
-//	1. Validate input shape (slug regex, email presence, password length).
-//	2. Begin a DB transaction.
-//	3. INSERT tenant (catch unique-slug violation → ErrTenantSlugTaken).
-//	4. INSERT user with bcrypt-hashed password + role=owner.
-//	   Catch unique-(tenant_id,email) → ErrEmailTaken.
-//	5. Commit. Return the User so IssueTokens can mint a JWT, just like
-//	   Login.
+//  1. Validate input shape (slug regex, email presence, password length).
+//  2. Begin a DB transaction.
+//  3. INSERT tenant (catch unique-slug violation → ErrTenantSlugTaken).
+//  4. INSERT user with bcrypt-hashed password + role=owner.
+//     Catch unique-(tenant_id,email) → ErrEmailTaken.
+//  5. Commit. Return the User so IssueTokens can mint a JWT, just like
+//     Login.
 //
 // We deliberately don't queue a welcome email here — that integration
 // is owned by notify-svc and lives behind a separate endpoint.

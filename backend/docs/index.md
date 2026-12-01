@@ -81,7 +81,7 @@
 
 ## 🤝 贡献
 
-发现文档错误、补充内容、改进示例？[提个 PR](https://github.com/yourorg/bidwriter/pulls)！
+发现文档错误、补充内容、改进示例？[提个 PR](https://github.com/growdu/ai_toubiao/pulls)！
 
 提交前请阅读：
 - [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -91,8 +91,8 @@
 
 ## 📮 联系
 
-- [GitHub Issues](https://github.com/yourorg/bidwriter/issues)
-- [GitHub Discussions](https://github.com/yourorg/bidwriter/discussions)
+- [GitHub Issues](https://github.com/growdu/ai_toubiao/issues)
+- [GitHub Discussions](https://github.com/growdu/ai_toubiao/discussions)
 - 邮件：team@bidwriter.app
 
 ---

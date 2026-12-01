@@ -121,10 +121,10 @@ func (h *Handlers) Chat(w http.ResponseWriter, r *http.Request) {
 
 // EmbedRequest is the request body for /embed.
 type EmbedRequest struct {
-	TenantID uuid.UUID   `json:"tenant_id"`
-	Texts    []string    `json:"texts"`
-	Model    string      `json:"model,omitempty"`
-	Task     model.Task  `json:"task,omitempty"`
+	TenantID uuid.UUID  `json:"tenant_id"`
+	Texts    []string   `json:"texts"`
+	Model    string     `json:"model,omitempty"`
+	Task     model.Task `json:"task,omitempty"`
 }
 
 // Embed handles POST /api/v1/router/embed.
@@ -244,13 +244,13 @@ func (h *Handlers) ListCalls(w http.ResponseWriter, r *http.Request) {
 	logs := []map[string]any{}
 	for rows.Next() {
 		var (
-			id                  uuid.UUID
-			task, providerName, model string
+			id                                     uuid.UUID
+			task, providerName, model              string
 			promptTok, compTok, latencyMs, attempt int
-			costUSD             float64
-			cacheHit, fallbackUsed bool
-			errMsg              *string
-			createdAt           time.Time
+			costUSD                                float64
+			cacheHit, fallbackUsed                 bool
+			errMsg                                 *string
+			createdAt                              time.Time
 		)
 		if err := rows.Scan(&id, &task, &providerName, &model, &promptTok, &compTok,
 			&latencyMs, &costUSD, &cacheHit, &fallbackUsed, &attempt, &errMsg, &createdAt); err != nil {

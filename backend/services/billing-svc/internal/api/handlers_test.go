@@ -16,15 +16,15 @@ import (
 )
 
 type fakeBillingService struct {
-	getBudgetFn     func(ctx context.Context) (*model.BudgetSummary, error)
-	setBudgetFn     func(ctx context.Context, month string, limitCents int64) (*model.Budget, error)
-	addTxFn         func(ctx context.Context, req *model.AddTransactionRequest) (*model.Transaction, error)
-	getTxFn         func(ctx context.Context, limit int) ([]*model.Transaction, error)
-	checkoutFn      func(ctx context.Context, req *model.CheckoutRequest) (*model.CheckoutResult, error)
-	getPlanFn       func(ctx context.Context) (string, error)
-	lastSetMonth    string
-	lastSetLimit    int64
-	lastGetTxLimit  int
+	getBudgetFn    func(ctx context.Context) (*model.BudgetSummary, error)
+	setBudgetFn    func(ctx context.Context, month string, limitCents int64) (*model.Budget, error)
+	addTxFn        func(ctx context.Context, req *model.AddTransactionRequest) (*model.Transaction, error)
+	getTxFn        func(ctx context.Context, limit int) ([]*model.Transaction, error)
+	checkoutFn     func(ctx context.Context, req *model.CheckoutRequest) (*model.CheckoutResult, error)
+	getPlanFn      func(ctx context.Context) (string, error)
+	lastSetMonth   string
+	lastSetLimit   int64
+	lastGetTxLimit int
 }
 
 func (f *fakeBillingService) GetCurrentBudget(ctx context.Context) (*model.BudgetSummary, error) {

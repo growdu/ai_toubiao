@@ -16,7 +16,7 @@
 
 ### 1. 报告 Bug
 
-[提交 Issue](https://github.com/yourorg/bidwriter/issues/new?template=bug_report.md)
+[提交 Issue](https://github.com/growdu/ai_toubiao/issues/new?template=bug_report.md)
 
 请包含：
 - 复现步骤
@@ -27,7 +27,7 @@
 
 ### 2. 提出功能建议
 
-[提交 Feature Request](https://github.com/yourorg/bidwriter/issues/new?template=feature_request.md)
+[提交 Feature Request](https://github.com/growdu/ai_toubiao/issues/new?template=feature_request.md)
 
 请说明：
 - 解决什么问题
@@ -38,7 +38,7 @@
 ### 3. 改进文档
 
 - 修 typo、补充例子、改进措辞 → 直接 PR
-- 添加新章节 → 先用 [discussion](https://github.com/yourorg/bidwriter/discussions) 讨论
+- 添加新章节 → 先用 [discussion](https://github.com/growdu/ai_toubiao/discussions) 讨论
 
 ### 4. 贡献代码
 
@@ -61,11 +61,11 @@
 ```bash
 # Fork 仓库
 # Clone 你的 fork
-git clone https://github.com/<your-username>/bidwriter.git
+git clone https://github.com/growdu/ai_toubiao.git
 cd bidwriter
 
 # 添加 upstream
-git remote add upstream https://github.com/yourorg/bidwriter.git
+git remote add upstream https://github.com/growdu/ai_toubiao.git
 
 # 安装依赖
 docker compose up -d
@@ -262,8 +262,8 @@ Docs: docs/architecture/ai-router.md updated"
 
 ## 💬 联系我们
 
-- [GitHub Discussions](https://github.com/yourorg/bidwriter/discussions) — 一般讨论
-- [GitHub Issues](https://github.com/yourorg/bidwriter/issues) — Bug / Feature
+- [GitHub Discussions](https://github.com/growdu/ai_toubiao/discussions) — 一般讨论
+- [GitHub Issues](https://github.com/growdu/ai_toubiao/issues) — Bug / Feature
 - 邮件：team@bidwriter.app — 其他
 
 ---

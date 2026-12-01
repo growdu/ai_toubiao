@@ -15,9 +15,9 @@ func TestTableRenderer(t *testing.T) {
 	theme := core.DefaultTheme()
 
 	spec := core.FigureSpec{
-		ID:     uuid.New(),
-		Type:   core.FigureTable,
-		Source: "| 项目 | 金额 |\n|---|---|\n| 硬件 | 100万 |\n| 软件 | 200万 |",
+		ID:      uuid.New(),
+		Type:    core.FigureTable,
+		Source:  "| 项目 | 金额 |\n|---|---|\n| 硬件 | 100万 |\n| 软件 | 200万 |",
 		Caption: "报价表",
 	}
 
@@ -42,9 +42,9 @@ func TestTableRenderer_JSON(t *testing.T) {
 	theme := core.DefaultTheme()
 
 	spec := core.FigureSpec{
-		ID:     uuid.New(),
-		Type:   core.FigureTable,
-		Source: `[["项目","金额"],["硬件","100万"],["软件","200万"]]`,
+		ID:      uuid.New(),
+		Type:    core.FigureTable,
+		Source:  `[["项目","金额"],["硬件","100万"],["软件","200万"]]`,
 		Caption: "报价表",
 	}
 
@@ -75,9 +75,9 @@ func TestMermaidRenderer(t *testing.T) {
 	theme := core.DefaultTheme()
 
 	spec := core.FigureSpec{
-		ID:     uuid.New(),
-		Type:   core.FigureMermaid,
-		Source: "graph TD\n    A[开始] --> B[处理]\n    B --> C[结束]",
+		ID:      uuid.New(),
+		Type:    core.FigureMermaid,
+		Source:  "graph TD\n    A[开始] --> B[处理]\n    B --> C[结束]",
 		Caption: "流程图",
 	}
 
@@ -106,9 +106,9 @@ func TestDataChartRenderer(t *testing.T) {
 	theme := core.DefaultTheme()
 
 	spec := core.FigureSpec{
-		ID:     uuid.New(),
-		Type:   core.FigureDataChart,
-		Source: `{"labels":["Q1","Q2","Q3","Q4"],"values":[100,200,150,300]}`,
+		ID:      uuid.New(),
+		Type:    core.FigureDataChart,
+		Source:  `{"labels":["Q1","Q2","Q3","Q4"],"values":[100,200,150,300]}`,
 		Caption: "季度业绩",
 	}
 

@@ -67,7 +67,7 @@ var ErrMaterialNotFoundForTest = errors.New("material not found")
 // fakeObjectStore records the (bucket, key) pairs it was asked for and
 // returns the (content, err) the test pre-programmed.
 type fakeObjectStore struct {
-	getCalls []objectCall
+	getCalls  []objectCall
 	responder func(ctx context.Context, bucket, key string) (io.ReadCloser, error)
 }
 

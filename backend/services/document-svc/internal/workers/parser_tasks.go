@@ -70,7 +70,7 @@ func (e *AsynqEnqueuer) EnqueueParse(ctx context.Context, docID, tenantID uuid.U
 	task := asynq.NewTask(TaskParseDocument, payload,
 		asynq.Queue(QueueParser),
 		asynq.MaxRetry(3),
-		asynq.Timeout(15*60*1_000_000_000), // 15 minutes in ns
+		asynq.Timeout(15*60*1_000_000_000),                    // 15 minutes in ns
 		asynq.TaskID(fmt.Sprintf("parse:%s", docID.String())), // dedup re-runs
 	)
 	_, err = e.client.EnqueueContext(ctx, task)

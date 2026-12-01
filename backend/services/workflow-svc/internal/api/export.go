@@ -12,8 +12,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os/exec"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/bidwriter/shared/pkg/httperr"
@@ -453,4 +453,3 @@ func (h *Handlers) exportDocumentHandler(w http.ResponseWriter, r *http.Request)
 }
 
 // exportWordHandler is the HTTP entry point referenced by Routes().
-

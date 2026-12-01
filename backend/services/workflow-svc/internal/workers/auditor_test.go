@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/bidwriter/services/workflow-svc/internal/model"
-	"github.com/hibiken/asynq"
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 )
 
 // ============================================================================
@@ -38,11 +38,11 @@ func (f *fakeAuditTrigger) TriggerSyncAudit(ctx context.Context, bidJobID, tenan
 }
 
 type fakeAutoAdvanceEnqueuer struct {
-	called       bool
-	gotWorkflow  uuid.UUID
-	gotBidJob    uuid.UUID
-	gotFormat    string
-	returnsErr   error
+	called      bool
+	gotWorkflow uuid.UUID
+	gotBidJob   uuid.UUID
+	gotFormat   string
+	returnsErr  error
 }
 
 func (f *fakeAutoAdvanceEnqueuer) EnqueueExport(ctx context.Context, workflowID, bidJobID, tenantID uuid.UUID, format string, templateID uuid.UUID) error {

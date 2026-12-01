@@ -36,9 +36,9 @@ func hasPrefix(routes []proxy.Route, prefix, upstream string) bool {
 
 func TestBuildRoutes_IncludesKnowledgeRoute(t *testing.T) {
 	cfg := &config.Config{
-		ProjectSvcURL:  "http://project:8081",
-		DocumentSvcURL: "http://document:8082",
-		WorkflowSvcURL: "http://workflow:8083",
+		ProjectSvcURL:   "http://project:8081",
+		DocumentSvcURL:  "http://document:8082",
+		WorkflowSvcURL:  "http://workflow:8083",
 		KnowledgeSvcURL: "http://knowledge:8084",
 	}
 
@@ -54,9 +54,9 @@ func TestBuildRoutes_IncludesKnowledgeRoute(t *testing.T) {
 
 func TestBuildRoutes_IncludesAllExpectedPrefixes(t *testing.T) {
 	cfg := &config.Config{
-		ProjectSvcURL:  "http://project:8081",
-		DocumentSvcURL: "http://document:8082",
-		WorkflowSvcURL: "http://workflow:8083",
+		ProjectSvcURL:   "http://project:8081",
+		DocumentSvcURL:  "http://document:8082",
+		WorkflowSvcURL:  "http://workflow:8083",
 		KnowledgeSvcURL: "http://knowledge:8084",
 	}
 
@@ -83,9 +83,9 @@ func TestBuildRoutes_IncludesAllExpectedPrefixes(t *testing.T) {
 
 func TestBuildRoutes_InvalidURLReturnsError(t *testing.T) {
 	cfg := &config.Config{
-		ProjectSvcURL:  "://bad-url",
-		DocumentSvcURL: "http://document:8082",
-		WorkflowSvcURL: "http://workflow:8083",
+		ProjectSvcURL:   "://bad-url",
+		DocumentSvcURL:  "http://document:8082",
+		WorkflowSvcURL:  "http://workflow:8083",
 		KnowledgeSvcURL: "http://knowledge:8084",
 	}
 

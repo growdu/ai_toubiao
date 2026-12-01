@@ -44,8 +44,8 @@ func (s *BillingService) GetCurrentBudget(ctx context.Context) (*model.BudgetSum
 		percentUsed = float64(budget.SpentCents) / float64(budget.LimitCents) * 100
 	}
 	return &model.BudgetSummary{
-		Budget:       budget,
-		SpentCents:   budget.SpentCents,
+		Budget:      budget,
+		SpentCents:  budget.SpentCents,
 		LimitCents:  budget.LimitCents,
 		PercentUsed: percentUsed,
 	}, nil
@@ -76,7 +76,6 @@ func (s *BillingService) GetTransactions(ctx context.Context, limit int) ([]*mod
 	}
 	return s.store.GetTransactions(ctx, limit)
 }
-
 
 // ListPlans returns the static plan catalog. We don't load this from PG
 // because (a) it's tiny and changes rarely, (b) keeping it in code

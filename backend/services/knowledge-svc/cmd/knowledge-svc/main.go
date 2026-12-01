@@ -6,12 +6,13 @@
 //   - Document chunking and embedding
 //
 // Endpoints:
-//   POST   /api/v1/kb/materials
-//   GET    /api/v1/kb/materials
-//   GET    /api/v1/kb/materials/{id}
-//   DELETE /api/v1/kb/materials/{id}
-//   POST   /api/v1/kb/search
-//   POST   /api/v1/kb/ingest
+//
+//	POST   /api/v1/kb/materials
+//	GET    /api/v1/kb/materials
+//	GET    /api/v1/kb/materials/{id}
+//	DELETE /api/v1/kb/materials/{id}
+//	POST   /api/v1/kb/search
+//	POST   /api/v1/kb/ingest
 package main
 
 import (

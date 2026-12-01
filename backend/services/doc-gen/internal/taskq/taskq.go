@@ -31,14 +31,14 @@ const (
 // GeneratePayload 是 TypeGenerate 任务的载荷。
 // 字段集与 POST /api/v1/docgen/generate 的请求体一一对应，避免重复定义。
 type GeneratePayload struct {
-	TaskID       string `json:"task_id"`         // UUID，handler 落库时复用
-	MaterialDir  string `json:"material_dir"`    // 必填
-	RFPPath      string `json:"rfp_path"`        // 可选
-	OutPath      string `json:"out_path"`        // 可选
-	NoIllustrate bool   `json:"no_illustrate"`   // 跳过图表
-	NoAudit      bool   `json:"no_audit"`        // 跳过审计
-	Concurrency  int    `json:"concurrency"`     // 章节并发，默认 10
-	Budget       int    `json:"budget"`          // 字数预算，默认 60000
+	TaskID       string `json:"task_id"`       // UUID，handler 落库时复用
+	MaterialDir  string `json:"material_dir"`  // 必填
+	RFPPath      string `json:"rfp_path"`      // 可选
+	OutPath      string `json:"out_path"`      // 可选
+	NoIllustrate bool   `json:"no_illustrate"` // 跳过图表
+	NoAudit      bool   `json:"no_audit"`      // 跳过审计
+	Concurrency  int    `json:"concurrency"`   // 章节并发，默认 10
+	Budget       int    `json:"budget"`        // 字数预算，默认 60000
 }
 
 // Enqueuer 把任务投递到 Asynq。
@@ -84,8 +84,8 @@ func (e *Enqueuer) EnqueueGenerate(ctx context.Context, p GeneratePayload) (*asy
 	}
 	task := asynq.NewTask(TypeGenerate, body,
 		asynq.Queue(QueueDocgen),
-		asynq.TaskID(p.TaskID), // 用业务 UUID 作 Asynq ID，便于对账
-		asynq.MaxRetry(2),      // 限 2 次重试，避免 LLM 限流时反复打
+		asynq.TaskID(p.TaskID),   // 用业务 UUID 作 Asynq ID，便于对账
+		asynq.MaxRetry(2),        // 限 2 次重试，避免 LLM 限流时反复打
 		asynq.Timeout(30*60*1e9), // 30 分钟（与原 goroutine context 超时一致）
 	)
 	info, err := e.client.EnqueueContext(ctx, task)

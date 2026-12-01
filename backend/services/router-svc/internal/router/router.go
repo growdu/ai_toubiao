@@ -18,9 +18,9 @@ import (
 // replace it later (see router_tenant_budgets table).
 type BudgetChecker struct {
 	mu     sync.RWMutex
-	spent  map[string]float64                                // tenantID → USD spent this period
-	caps   map[string]float64                                // tenantID → cap (USD/month)
-	period time.Time                                         // start of current period
+	spent  map[string]float64 // tenantID → USD spent this period
+	caps   map[string]float64 // tenantID → cap (USD/month)
+	period time.Time          // start of current period
 }
 
 // NewBudgetChecker builds a checker with default $100/month cap.
@@ -96,12 +96,12 @@ func (b *BudgetChecker) Snapshot(tenantID uuid.UUID, task model.Task) model.Budg
 	}
 	spent := b.spent[tenantID.String()]
 	return model.BudgetStatus{
-		TenantID:       tenantID,
-		Task:           task,
-		MonthlyCapUSD:  cap,
-		SpentUSD:       spent,
-		RemainingUSD:   cap - spent,
-		Exhausted:      cap-spent <= 0,
+		TenantID:      tenantID,
+		Task:          task,
+		MonthlyCapUSD: cap,
+		SpentUSD:      spent,
+		RemainingUSD:  cap - spent,
+		Exhausted:     cap-spent <= 0,
 	}
 }
 
@@ -241,15 +241,15 @@ func (r *Router) emitLog(req model.ChatRequest, resp *model.ChatResponse, cacheH
 		return
 	}
 	log := model.CallLog{
-		TenantID:   req.TenantID,
-		Task:       req.Task,
-		CacheHit:   cacheHit,
+		TenantID:     req.TenantID,
+		Task:         req.Task,
+		CacheHit:     cacheHit,
 		FallbackUsed: fallback,
-		Attempt:    attempt,
-		Error:      errMsg,
-		CreatedAt:  time.Now(),
-		WorkflowID: req.WorkflowID,
-		StepID:     req.StepID,
+		Attempt:      attempt,
+		Error:        errMsg,
+		CreatedAt:    time.Now(),
+		WorkflowID:   req.WorkflowID,
+		StepID:       req.StepID,
 	}
 	if resp != nil {
 		log.Provider = resp.Provider

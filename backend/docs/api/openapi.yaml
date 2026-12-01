@@ -10,9 +10,9 @@ info:
     实际部署由 `api-gateway` 统一对外暴露。
 
     参考文档：
-    - API 概览: https://yourorg.github.io/bidwriter/api/overview/
-    - 认证: https://yourorg.github.io/bidwriter/api/authentication/
-    - 错误码: https://yourorg.github.io/bidwriter/api/errors/
+    - API 概览: https://growdu.github.io/ai_toubiao/api/overview/
+    - 认证: https://growdu.github.io/ai_toubiao/api/authentication/
+    - 错误码: https://growdu.github.io/ai_toubiao/api/errors/
 
 servers:
   - url: https://api.bidwriter.com/api/v1

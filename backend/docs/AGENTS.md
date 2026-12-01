@@ -26,7 +26,7 @@
 - **架构文档**：[docs/architecture/overview.md](architecture/overview.md)
 
 开始任何任务前，**必须先读**：
-1. [README.md](https://github.com/yourorg/bidwriter/blob/main/README.md)
+1. [README.md](https://github.com/growdu/ai_toubiao/blob/main/README.md)
 2. [docs/index.md](index.md)
 3. [docs/architecture/overview.md](architecture/overview.md)
 4. [docs/development/workflow.md](development/workflow.md)

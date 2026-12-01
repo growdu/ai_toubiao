@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	mimeRe   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,126}/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,126}$`)
-	hex64Re  = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+	mimeRe  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,126}/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,126}$`)
+	hex64Re = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
 
 var v = validator.New(validator.WithRequiredStructEnabled())

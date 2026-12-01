@@ -9,11 +9,11 @@ import (
 
 // Limiter is a thread-safe per-key token bucket.
 type Limiter struct {
-	mu       sync.Mutex
-	buckets  map[string]*bucket
-	rate     int           // tokens per window
-	window   time.Duration // window size
-	idleTTL  time.Duration // evict buckets after this idle period
+	mu        sync.Mutex
+	buckets   map[string]*bucket
+	rate      int           // tokens per window
+	window    time.Duration // window size
+	idleTTL   time.Duration // evict buckets after this idle period
 	lastSweep time.Time
 }
 
@@ -26,10 +26,10 @@ type bucket struct {
 // Example: New(60, time.Minute) = 60 req/min.
 func New(rate int, window time.Duration) *Limiter {
 	return &Limiter{
-		buckets:  make(map[string]*bucket),
-		rate:     rate,
-		window:   window,
-		idleTTL:  10 * time.Minute,
+		buckets:   make(map[string]*bucket),
+		rate:      rate,
+		window:    window,
+		idleTTL:   10 * time.Minute,
 		lastSweep: time.Now(),
 	}
 }

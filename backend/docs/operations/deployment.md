@@ -26,7 +26,7 @@
 ### 1. 添加 Helm 仓库
 
 ```bash
-helm repo add bidwriter https://yourorg.github.io/bidwriter-helm
+helm repo add bidwriter https://growdu.github.io/ai_toubiao-helm
 helm repo update
 ```
 
@@ -35,7 +35,7 @@ helm repo update
 ```yaml
 # values.yaml
 global:
-  imageRegistry: ghcr.io/yourorg
+  imageRegistry: ghcr.io/growdu
   imageTag: "v0.1.0"
 
 ingress:
@@ -200,7 +200,7 @@ kubectl delete pvc -n bidwriter -l app.kubernetes.io/instance=bidwriter
 mkdir -p /opt/bidwriter && cd /opt/bidwriter
 
 # 下载
-curl -L https://github.com/yourorg/bidwriter/releases/latest/download/bidwriter-enterprise-v0.1.0.tar.gz | tar xz
+curl -L https://github.com/growdu/ai_toubiao/releases/latest/download/bidwriter-enterprise-v0.1.0.tar.gz | tar xz
 
 # 结构
 ls

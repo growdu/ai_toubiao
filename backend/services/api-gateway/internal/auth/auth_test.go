@@ -97,9 +97,9 @@ func TestValidateRegisterInput(t *testing.T) {
 			wantMessage: "at most 72",
 		},
 		{
-			name:        "password exactly 8 chars is accepted",
-			req:         RegisterRequest{TenantName: "X", TenantSlug: "jiangong", Email: goodEmail, Password: "12345678"},
-			wantErr:     false,
+			name:    "password exactly 8 chars is accepted",
+			req:     RegisterRequest{TenantName: "X", TenantSlug: "jiangong", Email: goodEmail, Password: "12345678"},
+			wantErr: false,
 		},
 	}
 
@@ -132,9 +132,9 @@ func TestEmailLocalPart(t *testing.T) {
 	}{
 		{"admin" + at + "example.com", "admin"},
 		{"user.name" + at + "example.com", "user.name"},
-		{"no-at-sign", "no-at-sign"},       // fallback: no @ found
-		{"a" + at, "a"},                    // degenerate but defined
-		{at + "example.com", ""},            // empty local part
+		{"no-at-sign", "no-at-sign"}, // fallback: no @ found
+		{"a" + at, "a"},              // degenerate but defined
+		{at + "example.com", ""},     // empty local part
 	}
 	for _, tc := range cases {
 		if got := emailLocalPart(tc.in); got != tc.want {

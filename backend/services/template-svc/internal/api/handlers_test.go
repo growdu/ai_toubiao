@@ -20,12 +20,12 @@ import (
 // ---------------------------------------------------------------------------
 
 type fakeTmplService struct {
-	listFn      func(ctx context.Context) ([]*model.WordTemplate, error)
-	uploadFn    func(ctx context.Context, userID uuid.UUID, req *model.CreateRequest, file io.Reader, filename string, size int64) (*model.WordTemplate, error)
-	getFn       func(ctx context.Context, id uuid.UUID) (*model.WordTemplate, error)
-	updateFn    func(ctx context.Context, id uuid.UUID, req *model.UpdateRequest) (*model.WordTemplate, error)
-	deleteFn    func(ctx context.Context, id uuid.UUID) error
-	downloadFn  func(ctx context.Context, id uuid.UUID) (io.ReadCloser, *model.WordTemplate, error)
+	listFn     func(ctx context.Context) ([]*model.WordTemplate, error)
+	uploadFn   func(ctx context.Context, userID uuid.UUID, req *model.CreateRequest, file io.Reader, filename string, size int64) (*model.WordTemplate, error)
+	getFn      func(ctx context.Context, id uuid.UUID) (*model.WordTemplate, error)
+	updateFn   func(ctx context.Context, id uuid.UUID, req *model.UpdateRequest) (*model.WordTemplate, error)
+	deleteFn   func(ctx context.Context, id uuid.UUID) error
+	downloadFn func(ctx context.Context, id uuid.UUID) (io.ReadCloser, *model.WordTemplate, error)
 
 	lastUploadFile     io.Reader
 	lastUploadFilename string
@@ -63,12 +63,18 @@ type tmplRig struct {
 
 func newTmplRig() *tmplRig {
 	fs := &fakeTmplService{
-		listFn:     func(context.Context) ([]*model.WordTemplate, error) { return nil, nil },
-		uploadFn:   func(context.Context, uuid.UUID, *model.CreateRequest, io.Reader, string, int64) (*model.WordTemplate, error) { return &model.WordTemplate{ID: uuid.New()}, nil },
-		getFn:      func(context.Context, uuid.UUID) (*model.WordTemplate, error) { return nil, errors.New("not found") },
-		updateFn:   func(context.Context, uuid.UUID, *model.UpdateRequest) (*model.WordTemplate, error) { return &model.WordTemplate{ID: uuid.New()}, nil },
-		deleteFn:   func(context.Context, uuid.UUID) error { return nil },
-		downloadFn: func(context.Context, uuid.UUID) (io.ReadCloser, *model.WordTemplate, error) { return io.NopCloser(bytes.NewReader(nil)), &model.WordTemplate{ID: uuid.New(), Name: "tpl.docx"}, nil },
+		listFn: func(context.Context) ([]*model.WordTemplate, error) { return nil, nil },
+		uploadFn: func(context.Context, uuid.UUID, *model.CreateRequest, io.Reader, string, int64) (*model.WordTemplate, error) {
+			return &model.WordTemplate{ID: uuid.New()}, nil
+		},
+		getFn: func(context.Context, uuid.UUID) (*model.WordTemplate, error) { return nil, errors.New("not found") },
+		updateFn: func(context.Context, uuid.UUID, *model.UpdateRequest) (*model.WordTemplate, error) {
+			return &model.WordTemplate{ID: uuid.New()}, nil
+		},
+		deleteFn: func(context.Context, uuid.UUID) error { return nil },
+		downloadFn: func(context.Context, uuid.UUID) (io.ReadCloser, *model.WordTemplate, error) {
+			return io.NopCloser(bytes.NewReader(nil)), &model.WordTemplate{ID: uuid.New(), Name: "tpl.docx"}, nil
+		},
 	}
 	return &tmplRig{svc: fs, h: &Handlers{Service: fs, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}}
 }

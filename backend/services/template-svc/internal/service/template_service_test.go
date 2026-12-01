@@ -17,16 +17,16 @@ import (
 // ---- fakes ----
 
 type fakeStore struct {
-	createFn      func(ctx context.Context, t *model.WordTemplate) error
-	getFn         func(ctx context.Context, id uuid.UUID) (*model.WordTemplate, error)
-	listFn        func(ctx context.Context) ([]*model.WordTemplate, error)
-	updateFn      func(ctx context.Context, id uuid.UUID, req *model.UpdateRequest) (*model.WordTemplate, error)
-	deleteFn      func(ctx context.Context, id uuid.UUID) error
+	createFn       func(ctx context.Context, t *model.WordTemplate) error
+	getFn          func(ctx context.Context, id uuid.UUID) (*model.WordTemplate, error)
+	listFn         func(ctx context.Context) ([]*model.WordTemplate, error)
+	updateFn       func(ctx context.Context, id uuid.UUID, req *model.UpdateRequest) (*model.WordTemplate, error)
+	deleteFn       func(ctx context.Context, id uuid.UUID) error
 	clearDefaultFn func(ctx context.Context, kind string) error
 
-	createCalls      int
+	createCalls       int
 	clearDefaultCalls int
-	getCalls         int
+	getCalls          int
 }
 
 func (f *fakeStore) Create(ctx context.Context, t *model.WordTemplate) error {

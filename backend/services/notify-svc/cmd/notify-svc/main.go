@@ -101,8 +101,8 @@ func env(key, fallback string) string {
 // stays here as a safe seam for future strictness — callers that need
 // hard-fail behaviour should do:
 //
-//     val, err := requireEnvOrLog("FOO")
-//     if err != nil { return fmt.Errorf("config: %w", err) }
+//	val, err := requireEnvOrLog("FOO")
+//	if err != nil { return fmt.Errorf("config: %w", err) }
 //
 // We deliberately do NOT panic in this helper because config loaders
 // that panic during request-time (rather than startup) take the whole

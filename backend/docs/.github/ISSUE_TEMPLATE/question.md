@@ -12,9 +12,9 @@ assignees: ''
 
 ## 我已经尝试
 
-- [ ] 搜索了 [文档](https://yourorg.github.io/bidwriter/)
-- [ ] 搜索了 [Discussions](https://github.com/yourorg/bidwriter/discussions)
-- [ ] 搜索了 [Issues](https://github.com/yourorg/bidwriter/issues)
+- [ ] 搜索了 [文档](https://growdu.github.io/ai_toubiao/)
+- [ ] 搜索了 [Discussions](https://github.com/growdu/ai_toubiao/discussions)
+- [ ] 搜索了 [Issues](https://github.com/growdu/ai_toubiao/issues)
 
 ## 环境（如适用）
 
@@ -28,5 +28,5 @@ assignees: ''
 
 ---
 
-> 简单问题 → [Discussions](https://github.com/yourorg/bidwriter/discussions)
+> 简单问题 → [Discussions](https://github.com/growdu/ai_toubiao/discussions)
 > 复杂问题 / Bug → 本 Issue

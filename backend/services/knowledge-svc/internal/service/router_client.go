@@ -20,7 +20,7 @@ type RouterClient struct {
 func NewRouterClient(routerURL string) *RouterClient {
 	return &RouterClient{
 		baseURL: routerURL,
-		client: &http.Client{Timeout: 60 * 1e9},
+		client:  &http.Client{Timeout: 60 * 1e9},
 	}
 }
 

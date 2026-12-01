@@ -54,13 +54,13 @@ type Message struct {
 
 // ChatRequest is what callers send to /router/chat.
 type ChatRequest struct {
-	TenantID    uuid.UUID `json:"tenant_id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
 	WorkflowID  *uuid.UUID `json:"workflow_id,omitempty"`
 	StepID      *uuid.UUID `json:"step_id,omitempty"`
-	Task        Task      `json:"task" validate:"required"`
-	Messages    []Message `json:"messages" validate:"required,min=1,dive"`
-	MaxTokens   int       `json:"max_tokens,omitempty"`
-	Temperature float64   `json:"temperature,omitempty"`
+	Task        Task       `json:"task" validate:"required"`
+	Messages    []Message  `json:"messages" validate:"required,min=1,dive"`
+	MaxTokens   int        `json:"max_tokens,omitempty"`
+	Temperature float64    `json:"temperature,omitempty"`
 	// NoFallback forces a single-provider call (used by audit_agent).
 	NoFallback bool `json:"no_fallback,omitempty"`
 	// CacheBypass skips the prompt cache lookup/store.
@@ -104,8 +104,8 @@ type CallLog struct {
 
 // BudgetStatus is the result of a budget check.
 type BudgetStatus struct {
-	TenantID uuid.UUID
-	Task     Task
+	TenantID      uuid.UUID
+	Task          Task
 	MonthlyCapUSD float64
 	SpentUSD      float64
 	RemainingUSD  float64

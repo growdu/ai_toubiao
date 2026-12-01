@@ -4,9 +4,9 @@ import "strings"
 
 // ComplianceRule defines a single compliance check.
 type ComplianceRule struct {
-	Name         string
-	Check        func(chapterTitle, content string) string // returns issue description if found
-	Suggestion   string
+	Name           string
+	Check          func(chapterTitle, content string) string // returns issue description if found
+	Suggestion     string
 	EvidenceSample string
 }
 
@@ -20,7 +20,7 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "请检查资质证书有效期，确保所有证书在投标期间内有效",
+		Suggestion:     "请检查资质证书有效期，确保所有证书在投标期间内有效",
 		EvidenceSample: "资质证书有效期描述",
 	},
 	{
@@ -40,7 +40,7 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "请核实财务数据的一致性，确保所有章节引用的财务数据完全匹配",
+		Suggestion:     "请核实财务数据的一致性，确保所有章节引用的财务数据完全匹配",
 		EvidenceSample: "财务数据多处出现",
 	},
 	{
@@ -55,7 +55,7 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "请确保团队成员的姓名、职务、资质证书等信息在所有章节中完全一致",
+		Suggestion:     "请确保团队成员的姓名、职务、资质证书等信息在所有章节中完全一致",
 		EvidenceSample: "人员信息跨章节重复描述",
 	},
 	{
@@ -68,7 +68,7 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "请确保所有业绩数据有合同/证明文件支撑，避免夸大",
+		Suggestion:     "请确保所有业绩数据有合同/证明文件支撑，避免夸大",
 		EvidenceSample: "业绩规模描述",
 	},
 	{
@@ -83,7 +83,7 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "专利号请使用标准格式：CNxxxxx.x.x 或 ZLxxxxxxxx.x.x，并确保真实有效",
+		Suggestion:     "专利号请使用标准格式：CNxxxxx.x.x 或 ZLxxxxxxxx.x.x，并确保真实有效",
 		EvidenceSample: "专利号格式",
 	},
 	{
@@ -102,11 +102,10 @@ var ComplianceRules = []ComplianceRule{
 			}
 			return ""
 		},
-		Suggestion:   "标书内容必须客观中立，不得包含任何暗示性或承诺性语言",
+		Suggestion:     "标书内容必须客观中立，不得包含任何暗示性或承诺性语言",
 		EvidenceSample: "暗标违规语言",
 	},
 }
-
 
 // sharedDarkBidPhrases returns the canonical list of dark-bid red-flag
 // phrases. Implemented as a function (not a package var) so it can be

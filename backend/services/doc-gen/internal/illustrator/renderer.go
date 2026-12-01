@@ -59,9 +59,9 @@ func (il *Illustrator) Illustrate(ctx context.Context, chapters []core.Chapter, 
 			if err != nil {
 				il.log("illustrator: 渲染失败，降级为占位图: %s (err: %v)", spec.Caption, err)
 				ill = &core.Illustration{
-					ID:           newUUID(),
-					SpecID:       spec.ID,
-					Status:       "placeholder",
+					ID:            newUUID(),
+					SpecID:        spec.ID,
+					Status:        "placeholder",
 					FallbackChain: "all_failed→placeholder",
 				}
 			}

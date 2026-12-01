@@ -14,7 +14,7 @@
 ## 1. 克隆仓库
 
 ```bash
-git clone https://github.com/yourorg/bidwriter.git
+git clone https://github.com/growdu/ai_toubiao.git
 cd bidwriter
 ```
 

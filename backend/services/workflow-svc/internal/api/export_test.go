@@ -29,12 +29,12 @@ func TestOoxmlBuilder_ProducesValidZip(t *testing.T) {
 		t.Fatalf("zip open: %v", err)
 	}
 	want := map[string]bool{
-		"[Content_Types].xml":         false,
-		"_rels/.rels":                false,
+		"[Content_Types].xml":          false,
+		"_rels/.rels":                  false,
 		"word/_rels/document.xml.rels": false,
-		"word/document.xml":           false,
-		"word/styles.xml":             false,
-		"word/settings.xml":           false,
+		"word/document.xml":            false,
+		"word/styles.xml":              false,
+		"word/settings.xml":            false,
 	}
 	for _, f := range zr.File {
 		if _, ok := want[f.Name]; ok {
