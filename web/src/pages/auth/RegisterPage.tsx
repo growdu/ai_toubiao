@@ -1,9 +1,8 @@
 import { useState, FormEvent, useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { Button, TextInput } from '../../components/ui'
 import { useAuthStore } from '../../lib/auth'
-import { decodeJWT } from '../../lib/jwt'
-import api from '../../api/client'
+import { authApi } from '../../api/auth'
 import { usePageMeta } from '../../lib/usePageMeta'
 
 function getPasswordStrength(p: string): { score: 0 | 1 | 2 | 3 | 4; label: string; color: string } {
@@ -20,15 +19,6 @@ function getPasswordStrength(p: string): { score: 0 | 1 | 2 | 3 | 4; label: stri
     4: { label: '强',   color: 'bg-emerald-500' },
   }
   return { score: s, ...(meta[s] ?? meta[1]) }
-}
-
-interface RegisterResponse {
-  access_token: string
-  refresh_token: string
-  expires_in: number
-  token_type: string
-  tenant: { id: string; name: string; slug: string; plan: string }
-  user: { id: string; email: string; role: string }
 }
 
 // RegisterPage lets a prospect create a tenant + owner account. On success
@@ -49,6 +39,7 @@ export default function RegisterPage() {
   const [params] = useSearchParams()
   const plan = params.get('plan') || 'trial'
   const { setAuth } = useAuthStore()
+  const navigate = useNavigate()
 
   const [tenantName, setTenantName] = useState('')
   const [tenantSlug, setTenantSlug] = useState('')
@@ -100,22 +91,26 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      const res = await api.post<RegisterResponse>('/auth/register', {
+      const res = await authApi.register({
         tenant_name: tenantName.trim(),
         tenant_slug: tenantSlug,
         email: email.trim(),
         password,
         initial_plan: plan === 'trial' ? 'free' : plan,
       })
-      const { access_token, user } = res.data
-      // Decode tenant_id from the JWT — backend doesn't echo it back as a
-      // separate field on the user object, but the Register response
-      // does include a tenant block. We use that directly here.
-      const claims = decodeJWT(access_token)
-      setAuth(access_token, user.id, claims.tenant_id as string || '')
-      // Navigate to the workspace; using window.location would also
-      // work but the in-app router preserves any in-memory state.
-      window.location.href = '/bids'
+      const { token, refreshToken, userId, tenantId } = authApi.extractAuthInfo(res)
+      if (!token) {
+        setError('注册返回无效，未收到 token')
+        setShakeKey(k => k + 1)
+        return
+      }
+      // Store the refresh token as well — see the note in
+      // api/auth.ts#extractAuthInfo: without it the 401 interceptor
+      // cannot renew the access token.
+      setAuth(token, userId, tenantId, refreshToken)
+      // In-app navigation keeps whatever state the app already holds;
+      // window.location would throw it away with a full page load.
+      navigate('/bids')
     } catch (err: any) {
       const code = err?.response?.data?.error?.code
       const msg = err?.response?.data?.error?.message || '注册失败，请稍后重试'

@@ -57,7 +57,7 @@ describe('LoginPage', () => {
 
   it('submits credentials, calls setAuth, and navigates to /bids on success', async () => {
     mockedLogin.mockResolvedValueOnce({ data: {} } as any)
-    mockedExtract.mockReturnValueOnce({ token: 'tok', userId: 'u-1', tenantId: 't-1' })
+    mockedExtract.mockReturnValueOnce({ token: 'tok', refreshToken: 'ref-1', userId: 'u-1', tenantId: 't-1' })
 
     const user = userEvent.setup()
     renderLogin()
@@ -184,7 +184,7 @@ describe('LoginPage', () => {
 
   it('shows the inline error when login returns no token', async () => {
     mockedLogin.mockResolvedValueOnce({ data: {} } as any)
-    mockedExtract.mockReturnValueOnce({ token: '', userId: '', tenantId: '' })
+    mockedExtract.mockReturnValueOnce({ token: '', refreshToken: '', userId: '', tenantId: '' })
 
     const user = userEvent.setup()
     renderLogin()

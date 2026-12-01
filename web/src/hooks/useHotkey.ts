@@ -1,8 +1,12 @@
 import { useEffect } from 'react'
 
 /**
- * Bind a keyboard shortcut. The handler only fires when the user's
- * focus is not inside a text input / textarea / contenteditable.
+ * Bind a keyboard shortcut.
+ *
+ * When focus is inside a text input / textarea / contenteditable, only
+ * combos that carry a modifier (Cmd/Ctrl/Alt) still fire — those are
+ * genuine shortcuts such as Cmd+Z undo. A bare key is treated as typing
+ * and is never hijacked.
  */
 export function useHotkey(
   combo: string,
@@ -28,9 +32,9 @@ export function useHotkey(
     }
 
     function onKey(e: KeyboardEvent) {
-      // Ignore modified shortcuts when in an input, unless they need a modifier.
-      if (needCtrl && isEditable(e.target)) return
-      if (!needCtrl && isEditable(e.target)) return
+      // In an editable element, only modifier combos count as shortcuts;
+      // a bare key is ordinary typing and must not be hijacked.
+      if (isEditable(e.target) && !needCtrl && !needAlt) return
 
       if (needCtrl && !(e.ctrlKey || e.metaKey)) return
       if (needShift && !e.shiftKey) return

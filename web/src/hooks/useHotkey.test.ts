@@ -31,18 +31,35 @@ describe('useHotkey', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it('ignores presses that originate from an editable element', () => {
+  it('fires modifier combos that originate from an editable element', () => {
     const handler = vi.fn()
     renderHook(() => useHotkey('mod+s', handler))
 
     // Simulate the keydown event happening *from* the textarea (so e.target
     // points at it). For window-level listeners, e.target is the element
-    // where the event originated.
+    // where the event originated. Combos that carry a modifier are still
+    // shortcuts (Cmd+Z / Cmd+S) and must fire — see ChapterEditor's
+    // undo/redo bindings, which only work while the textarea has focus.
     const ta = document.createElement('textarea')
     document.body.appendChild(ta)
     ta.focus()
     ta.dispatchEvent(new KeyboardEvent('keydown', {
       key: 's', ctrlKey: true, bubbles: true, cancelable: true,
+    }))
+    expect(handler).toHaveBeenCalledTimes(1)
+    ta.remove()
+  })
+
+  it('ignores bare-key combos that originate from an editable element', () => {
+    const handler = vi.fn()
+    renderHook(() => useHotkey('k', handler))
+
+    // A bare letter is typing, not a shortcut — it must never be hijacked.
+    const ta = document.createElement('textarea')
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'k', bubbles: true, cancelable: true,
     }))
     expect(handler).not.toHaveBeenCalled()
     ta.remove()

@@ -57,13 +57,16 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const res = await authApi.login({ tenant_slug: tenantSlug, email, password })
-      const { token, userId, tenantId } = authApi.extractAuthInfo(res)
+      const { token, refreshToken, userId, tenantId } = authApi.extractAuthInfo(res)
       if (!token) {
         setError('登录返回无效，未收到 token')
         setShakeKey(k => k + 1)
         return
       }
-      setAuth(token, userId, tenantId)
+      // The refresh token has to be stored too — without it the 401
+      // interceptor cannot renew the access token and would log the user
+      // out on the first expiry.
+      setAuth(token, userId, tenantId, refreshToken)
       navigate('/bids')
     } catch (err: any) {
       setError(err.response?.data?.message || err.response?.data?.error?.message || '登录失败')

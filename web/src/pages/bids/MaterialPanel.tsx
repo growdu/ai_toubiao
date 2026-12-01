@@ -56,6 +56,12 @@ export function MaterialPanel({ materialText, onChange, onSave, saving, open, on
             placeholder="粘贴招标文件内容、技术要求、评分标准、企业资质等材料…"
             className="text-xs"
           />
+          {materialText.trim() && (
+            <DarkBidPanel
+              text={materialText}
+              className="rounded-md border border-ink-100 dark:border-ink-700 p-2"
+            />
+          )}
           <div className="flex items-center gap-2">
             <label className="flex-1 cursor-pointer">
               <input

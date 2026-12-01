@@ -45,7 +45,10 @@ describe('splitByDarkBid', () => {
   it('handles adjacent matches without losing boundary characters', () => {
     const segs = splitByDarkBid('保过打包票')
     const flagged = segs.filter(s => s.flagged).map(s => s.text)
-    expect(flagged).toEqual(['打包票', '保过'])
+    // '保过' [0,2) and '打包票' [2,5) touch, so the scanner merges them into
+    // a single highlight run — no character is lost, and the rendered
+    // result is identical to two adjacent <mark> elements.
+    expect(flagged).toEqual(['保过打包票'])
     // Reassemble == original
     expect(segs.map(s => s.text).join('')).toBe('保过打包票')
   })

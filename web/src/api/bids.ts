@@ -10,18 +10,27 @@ export interface BidParseResult {
 }
 import api from './client'
 
+/**
+ * A bid as returned by GET /api/v1/bids and GET /api/v1/bids/{id}.
+ *
+ * The workflow columns come from the `workflows` table; the four display
+ * fields (project_name / industry / total_chapters / done_chapters) live on
+ * `bid_jobs` and are joined in by the backend — they are guaranteed to be
+ * present, not `undefined`.
+ */
 export interface BidJob {
   id: string
   project_id: string
   status: string
-  current_step: string
+  /** Nullable on the wire — the backend omits it when the step is unset. */
+  current_step?: string | null
+  created_at: string
+  updated_at: string
+  version: number
   project_name: string
   industry: string
   total_chapters: number
   done_chapters: number
-  created_at: string
-  updated_at: string
-  version: number
 }
 
 export interface CreateBidRequest {
