@@ -1,8 +1,8 @@
 site_name: BidWriter 文档
 site_description: AI 标书自动撰写系统 — 架构、计划、决策、开发、运维
-site_url: https://yourorg.github.io/bidwriter/
-repo_url: https://github.com/yourorg/bidwriter
-repo_name: yourorg/bidwriter
+site_url: https://growdu.github.io/ai_toubiao/
+repo_url: https://github.com/growdu/ai_toubiao
+repo_name: growdu/ai_toubiao
 edit_uri: edit/main/docs/
 
 docs_dir: docs
@@ -144,10 +144,10 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/yourorg/bidwriter
+      link: https://github.com/growdu/ai_toubiao
       name: GitHub
     - icon: fontawesome/brands/discord
-      link: https://discord.gg/yourorg
+      link: https://github.com/growdu/ai_toubiao/discussions
       name: Discord
   generator: false
 
