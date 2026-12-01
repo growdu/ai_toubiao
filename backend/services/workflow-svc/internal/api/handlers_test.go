@@ -32,11 +32,36 @@ type fakeBackend struct {
 func (f *fakeBackend) Create(ctx context.Context, req *model.CreateRequest, actorID uuid.UUID) (*model.Workflow, error) {
 	return f.createFn(ctx, req, actorID)
 }
-func (f *fakeBackend) Get(ctx context.Context, id uuid.UUID) (*model.Workflow, error) {
-	return f.getFn(ctx, id)
+
+// Get / List satisfy the WorkflowBackend contract, which returns the
+// enriched model.BidView. The fake's own hooks stay workflow-shaped —
+// they are wrapped here so the ~10 existing call sites keep working.
+func (f *fakeBackend) Get(ctx context.Context, id uuid.UUID) (*model.BidView, error) {
+	if f.getFn == nil {
+		return nil, nil
+	}
+	wf, err := f.getFn(ctx, id)
+	if err != nil || wf == nil {
+		return nil, err
+	}
+	return &model.BidView{Workflow: *wf}, nil
 }
-func (f *fakeBackend) List(ctx context.Context, p *uuid.UUID, s *model.State, l int) ([]*model.Workflow, error) {
-	return f.listFn(ctx, p, s, l)
+func (f *fakeBackend) List(ctx context.Context, p *uuid.UUID, s *model.State, l int) ([]*model.BidView, error) {
+	if f.listFn == nil {
+		return nil, nil
+	}
+	wfs, err := f.listFn(ctx, p, s, l)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.BidView, 0, len(wfs))
+	for _, wf := range wfs {
+		if wf == nil {
+			continue
+		}
+		out = append(out, &model.BidView{Workflow: *wf})
+	}
+	return out, nil
 }
 func (f *fakeBackend) Transition(ctx context.Context, id uuid.UUID, r *model.TransitionRequest, v int, a uuid.UUID) (*model.Workflow, error) {
 	return f.transitionFn(ctx, id, r, v, a)

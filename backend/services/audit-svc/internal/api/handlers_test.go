@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/bidwriter/services/audit-svc/internal/middleware"
 	"github.com/bidwriter/services/audit-svc/internal/model"
 	"github.com/bidwriter/services/audit-svc/internal/store"
 	"github.com/google/uuid"
@@ -24,13 +25,13 @@ import (
 type fakeStore struct {
 	mu sync.Mutex
 
-	createReportFn   func(ctx context.Context, r *model.AuditReport) error
-	getReportFn      func(ctx context.Context, bidJobID uuid.UUID) (*model.AuditReport, error)
-	updateReportFn   func(ctx context.Context, r *model.AuditReport) error
-	batchInsertFn    func(ctx context.Context, issues []*model.AuditIssue) error
-	getIssuesFn      func(ctx context.Context, reportID uuid.UUID) ([]*model.AuditIssue, error)
-	resolveIssueFn   func(ctx context.Context, issueID, userID uuid.UUID, decision string) error
-	getBidJobFn      func(ctx context.Context, bidJobID uuid.UUID) (*store.BidJobWithChapters, error)
+	createReportFn func(ctx context.Context, r *model.AuditReport) error
+	getReportFn    func(ctx context.Context, bidJobID uuid.UUID) (*model.AuditReport, error)
+	updateReportFn func(ctx context.Context, r *model.AuditReport) error
+	batchInsertFn  func(ctx context.Context, issues []*model.AuditIssue) error
+	getIssuesFn    func(ctx context.Context, reportID uuid.UUID) ([]*model.AuditIssue, error)
+	resolveIssueFn func(ctx context.Context, issueID, userID uuid.UUID, decision string) error
+	getBidJobFn    func(ctx context.Context, bidJobID uuid.UUID) (*store.BidJobWithChapters, error)
 
 	created     *model.AuditReport
 	updated     *model.AuditReport
@@ -104,6 +105,7 @@ type auditRig struct {
 	cross    *fakeCrossAuditor
 	reject   *fakeRejectionChecker
 	h        *Handlers
+	tenantID uuid.UUID
 }
 
 func newAuditRig() *auditRig {
@@ -114,14 +116,14 @@ func newAuditRig() *auditRig {
 		getReportFn: func(context.Context, uuid.UUID) (*model.AuditReport, error) {
 			return nil, store.ErrNotFound
 		},
-		updateReportFn:   func(context.Context, *model.AuditReport) error { return nil },
-		batchInsertFn:    func(context.Context, []*model.AuditIssue) error { return nil },
-		getIssuesFn:      func(context.Context, uuid.UUID) ([]*model.AuditIssue, error) { return nil, nil },
-		resolveIssueFn:   func(context.Context, uuid.UUID, uuid.UUID, string) error { return nil },
+		updateReportFn: func(context.Context, *model.AuditReport) error { return nil },
+		batchInsertFn:  func(context.Context, []*model.AuditIssue) error { return nil },
+		getIssuesFn:    func(context.Context, uuid.UUID) ([]*model.AuditIssue, error) { return nil, nil },
+		resolveIssueFn: func(context.Context, uuid.UUID, uuid.UUID, string) error { return nil },
 		getBidJobFn: func(_ context.Context, _ uuid.UUID) (*store.BidJobWithChapters, error) {
 			hello := "hello"
 			return &store.BidJobWithChapters{
-				BidJob: store.BidJobInfo{ID: bidJobID, TenantID: tenantID},
+				BidJob:   store.BidJobInfo{ID: bidJobID, TenantID: tenantID},
 				Chapters: []store.ChapterInfo{{ID: uuid.New(), Title: "ch1", Content: &hello}},
 			}, nil
 		},
@@ -136,7 +138,7 @@ func newAuditRig() *auditRig {
 		RejectionChecker: fr,
 		Log:              slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
-	return &auditRig{store: fs, chapter: fa, cross: fc, reject: fr, h: h}
+	return &auditRig{store: fs, chapter: fa, cross: fc, reject: fr, h: h, tenantID: tenantID}
 }
 
 func (r *auditRig) do(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
@@ -156,11 +158,19 @@ func (r *auditRig) do(method, path string, body any, headers map[string]string) 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// The api-gateway injects X-Tenant-ID from the JWT claims; audit-svc
+	// scopes every query by it, so the rig has to send it too.
+	if _, ok := headers["X-Tenant-ID"]; !ok {
+		req.Header.Set("X-Tenant-ID", r.tenantID.String())
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	r.h.Routes().ServeHTTP(w, req)
+	// Same chain as cmd/audit-svc/main.go — the tenant only reaches the
+	// handlers through the RequestID middleware.
+	router := middleware.RequestID(r.h.Routes())
+	router.ServeHTTP(w, req)
 	return w
 }
 
@@ -373,5 +383,40 @@ func TestResolve_InvalidID(t *testing.T) {
 		map[string]any{"issue_id": uuid.NewString()}, nil)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", w.Code)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Tenant isolation
+// ---------------------------------------------------------------------------
+
+// audit-svc used to take the tenant straight from the bid_jobs row, which
+// meant any authenticated caller could pass another tenant's bid job id
+// and read its chapters and audit results.
+func TestAuditWithoutTenantHeaderIsUnauthorized(t *testing.T) {
+	rig := newAuditRig()
+	w := rig.do(http.MethodGet, "/api/v1/audit/bidjobs/"+uuid.NewString()+"/report", nil,
+		map[string]string{"X-Tenant-ID": ""})
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401; body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAuditTriggerWithoutTenantHeaderIsUnauthorized(t *testing.T) {
+	rig := newAuditRig()
+	w := rig.do(http.MethodPost, "/api/v1/audit/bidjobs/"+uuid.NewString()+"/report", nil,
+		map[string]string{"X-Tenant-ID": ""})
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401; body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAuditResolveWithoutTenantHeaderIsUnauthorized(t *testing.T) {
+	rig := newAuditRig()
+	w := rig.do(http.MethodPost, "/api/v1/audit/bidjobs/"+uuid.NewString()+"/resolve",
+		map[string]any{"issue_id": uuid.NewString(), "decision": "accepted"},
+		map[string]string{"X-Tenant-ID": ""})
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401; body=%s", w.Code, w.Body.String())
 	}
 }

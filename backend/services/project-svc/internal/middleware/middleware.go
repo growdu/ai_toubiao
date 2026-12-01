@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -30,6 +31,29 @@ func RequestID(next http.Handler) http.Handler {
 
 // RequestIDFrom returns the request id from context (used by error helpers).
 func RequestIDFrom(ctx context.Context) string { return logger.RequestIDFrom(ctx) }
+
+// Recover turns a panic in a handler into a structured 500 response
+// instead of letting it escape to net/http, which would drop the
+// connection without a body and log outside the structured logger.
+func Recover(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Error("panic recovered",
+						slog.Any("panic", rec),
+						slog.String("path", r.URL.Path),
+						slog.String("method", r.Method),
+						slog.String("stack", string(debug.Stack())),
+						slog.String("rid", logger.RequestIDFrom(r.Context())),
+					)
+					httperr.InternalError(w, logger.RequestIDFrom(r.Context()))
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
 
 // Auth validates JWT and populates tenant_id in context.
 func Auth(v *auth.Verifier) func(http.Handler) http.Handler {

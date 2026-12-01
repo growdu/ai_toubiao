@@ -70,6 +70,24 @@ type Workflow struct {
 	UpdatedAt   time.Time  `json:"updated_at"   db:"updated_at"`
 }
 
+// BidView is the read shape returned by the bids list/detail endpoints.
+//
+// It is a Workflow plus the four display fields that live on bid_jobs:
+// the project name, the industry and the chapter progress counters. The
+// web client types its `BidJob` against exactly these fields (see
+// web/src/api/bids.ts), so the list/detail responses have to carry them —
+// without them the client shows "未命名项目" and a NaN% progress bar.
+//
+// bid_jobs is joined in as a LATERAL ... LIMIT 1 because workflow_id is
+// not unique on bid_jobs; a plain JOIN would multiply list rows.
+type BidView struct {
+	Workflow
+	ProjectName   string `json:"project_name"   db:"project_name"`
+	Industry      string `json:"industry"       db:"industry"`
+	TotalChapters int    `json:"total_chapters" db:"total_chapters"`
+	DoneChapters  int    `json:"done_chapters"  db:"done_chapters"`
+}
+
 // Step is one logical unit of work within a workflow.
 type Step struct {
 	ID         uuid.UUID  `json:"id"          db:"id"`

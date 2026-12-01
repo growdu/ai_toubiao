@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/bidwriter/shared/pkg/httperr"
 	"github.com/bidwriter/shared/pkg/logger"
 	"github.com/bidwriter/shared/pkg/tenant"
 	"github.com/google/uuid"
@@ -47,9 +48,9 @@ func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 						slog.String("path", r.URL.Path),
 						slog.String("method", r.Method),
 						slog.String("stack", string(debug.Stack())),
+						slog.String("rid", logger.RequestIDFrom(r.Context())),
 					)
-					http.Error(w, `{"error":{"code":"INTERNAL_ERROR","message":"服务器内部错误"}}`,
-						http.StatusInternalServerError)
+					httperr.InternalError(w, logger.RequestIDFrom(r.Context()))
 				}
 			}()
 			next.ServeHTTP(w, r)

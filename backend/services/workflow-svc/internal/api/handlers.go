@@ -25,8 +25,8 @@ import (
 // concrete *store.Store satisfies this interface naturally.
 type WorkflowBackend interface {
 	Create(ctx context.Context, req *model.CreateRequest, actorID uuid.UUID) (*model.Workflow, error)
-	Get(ctx context.Context, id uuid.UUID) (*model.Workflow, error)
-	List(ctx context.Context, projectID *uuid.UUID, status *model.State, limit int) ([]*model.Workflow, error)
+	Get(ctx context.Context, id uuid.UUID) (*model.BidView, error)
+	List(ctx context.Context, projectID *uuid.UUID, status *model.State, limit int) ([]*model.BidView, error)
 	Transition(ctx context.Context, id uuid.UUID, req *model.TransitionRequest, expectedVersion int, actorID uuid.UUID) (*model.Workflow, error)
 	ListSteps(ctx context.Context, workflowID uuid.UUID) ([]*model.Step, error)
 	ListEvents(ctx context.Context, workflowID uuid.UUID, limit int) ([]*model.Event, error)
@@ -129,7 +129,17 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]any{"data": wf})
+	// Return the enriched view so create has the same shape as list/detail —
+	// the web client's BidJob type expects project_name / total_chapters /
+	// done_chapters on every bid it receives. If the read-back fails we fall
+	// back to the bare workflow: the create itself already succeeded and
+	// must not be turned into an error by a cosmetic read.
+	view := &model.BidView{Workflow: *wf}
+	if enriched, gerr := h.Store.Get(r.Context(), wf.ID); gerr == nil && enriched != nil {
+		view = enriched
+	}
+
+	writeJSON(w, http.StatusCreated, map[string]any{"data": view})
 }
 
 func (h *Handlers) get(w http.ResponseWriter, r *http.Request) {

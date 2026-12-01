@@ -3,6 +3,7 @@ module github.com/bidwriter/services/template-svc
 go 1.25.0
 
 require (
+	github.com/bidwriter/shared v0.0.0-00010101000000-000000000000
 	github.com/go-chi/chi/v5 v5.1.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
@@ -38,3 +39,5 @@ require (
 	gopkg.in/ini.v1 v1.67.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/bidwriter/shared => ../../shared

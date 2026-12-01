@@ -3,24 +3,27 @@
 // 提供 HTTP API 供 workflow-svc 和 api-gateway 调用。
 //
 // 端点：
-//   POST /api/v1/docgen/generate   { material_dir, rfp_path, options } → { task_id }
-//   GET  /api/v1/docgen/tasks/:id  → { status, progress, output_path, issues }
-//   POST /api/v1/docgen/assemble   { bid_package_id, format: "word" | "pdf" } -> { download_url, format, output_path } → { download_url }
-//   GET  /api/v1/docgen/download/:id  → serves the generated .docx file
-//   POST /api/v1/docgen/render        { chapters } → { download_url }  (external integration)
-//   POST /api/v1/docgen/learn         { chapters, industry } → { pattern_id, quality_score }
-//   GET  /api/v1/docgen/patterns       ?industry=X&rfp_type=Y → { patterns[] }
-//   GET  /healthz                  → { status: ok }
+//
+//	POST /api/v1/docgen/generate   { material_dir, rfp_path, options } → { task_id }
+//	GET  /api/v1/docgen/tasks/:id  → { status, progress, output_path, issues }
+//	POST /api/v1/docgen/assemble   { bid_package_id, format: "word" | "pdf" } -> { download_url, format, output_path } → { download_url }
+//	GET  /api/v1/docgen/download/:id  → serves the generated .docx file
+//	POST /api/v1/docgen/render        { chapters } → { download_url }  (external integration)
+//	POST /api/v1/docgen/learn         { chapters, industry } → { pattern_id, quality_score }
+//	GET  /api/v1/docgen/patterns       ?industry=X&rfp_type=Y → { patterns[] }
+//	GET  /healthz                  → { status: ok }
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -37,6 +40,7 @@ import (
 	"github.com/bidwriter/services/doc-gen/internal/llm"
 	"github.com/bidwriter/services/doc-gen/internal/pdfexport"
 	"github.com/bidwriter/services/doc-gen/internal/planner"
+	"github.com/bidwriter/services/doc-gen/internal/safepath"
 	"github.com/bidwriter/services/doc-gen/internal/store"
 	"github.com/bidwriter/services/doc-gen/internal/taskq"
 	"github.com/google/uuid"
@@ -57,6 +61,12 @@ type Server struct {
 	log          *slog.Logger
 	learner      *learner.Learner
 	pdfConverter pdfexport.Converter
+
+	// 路径白名单。material_dir / rfp_path 必须落在 readRoots 之内，
+	// out_path 必须落在 writeRoot 之内 —— 否则请求方可以让服务读写主机上
+	// 的任意路径。
+	writeRoot string
+	readRoots []string
 }
 
 func newServer() (*Server, error) {
@@ -132,6 +142,29 @@ func newServer() (*Server, error) {
 		log.Warn("taskq: REDIS_ADDR empty; /generate will run in-process (no persistence on restart)")
 	}
 
+	// 路径白名单：写根默认放在 SQLite 库旁边的 output/ 下；读根默认是系统
+	// 临时目录（workflow-svc 用 os.MkdirTemp 落材料，再把路径传过来）。
+	writeRoot := os.Getenv("DOCGEN_OUTPUT_DIR")
+	if writeRoot == "" {
+		writeRoot = filepath.Join(filepath.Dir(dbPath), "output")
+	}
+	if err := safepath.EnsureDir(writeRoot); err != nil {
+		return nil, fmt.Errorf("output dir: %w", err)
+	}
+	var readRoots []string
+	for _, d := range strings.Split(os.Getenv("DOCGEN_INPUT_DIRS"), ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			readRoots = append(readRoots, d)
+		}
+	}
+	// 系统临时目录始终可读：本进程自己建的临时目录（内联材料落盘处）
+	// 就在下面，不能被配置挡掉。
+	readRoots = append(readRoots, os.TempDir())
+	if len(readRoots) == 1 {
+		readRoots = append(readRoots, writeRoot)
+	}
+	log.Info("path allowlist", "write_root", writeRoot, "read_roots", readRoots)
+
 	return &Server{
 		store:        st,
 		llm:          client,
@@ -139,7 +172,109 @@ func newServer() (*Server, error) {
 		log:          log,
 		learner:      learner.New(st, log),
 		pdfConverter: conv,
+		writeRoot:    writeRoot,
+		readRoots:    readRoots,
 	}, nil
+}
+
+// inlineMaterial 是 workflow-svc 直接传过来的材料内容。
+type inlineMaterial struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// resolveInputPaths keeps the caller-supplied read paths inside the
+// configured roots.
+func (s *Server) resolveInputPaths(materialDir, rfpPath string) (string, string, error) {
+	materialDir, err := safepath.ResolveUnderAnyRoot(s.readRoots, materialDir)
+	if err != nil {
+		return "", "", fmt.Errorf("material_dir: %w", err)
+	}
+	if rfpPath != "" {
+		rfpPath, err = safepath.ResolveUnderAnyRoot(s.readRoots, rfpPath)
+		if err != nil {
+			return "", "", fmt.Errorf("rfp_path: %w", err)
+		}
+	}
+	return materialDir, rfpPath, nil
+}
+
+// resolveOutputPath keeps the output path inside the write root.
+func (s *Server) resolveOutputPath(outPath string) (string, error) {
+	outPath, err := safepath.ResolveUnderRoot(s.writeRoot, outPath)
+	if err != nil {
+		return "", fmt.Errorf("out_path: %w", err)
+	}
+	return outPath, nil
+}
+
+// validatePaths keeps every caller-supplied path inside the configured
+// roots and returns the resolved absolute paths.
+//
+// It runs twice: once when the request arrives (so the caller gets a 400
+// instead of a task that fails later) and once when the task executes —
+// a queued payload may have been enqueued by an older build, or forged
+// by anything that can write to Redis.
+func (s *Server) validatePaths(materialDir, rfpPath, outPath string) (string, string, string, error) {
+	materialDir, rfpPath, err := s.resolveInputPaths(materialDir, rfpPath)
+	if err != nil {
+		return "", "", "", err
+	}
+	outPath, err = s.resolveOutputPath(outPath)
+	if err != nil {
+		return "", "", "", err
+	}
+	return materialDir, rfpPath, outPath, nil
+}
+
+// writeMaterialFiles writes inline materials into a temporary directory
+// owned by this process, and returns the directory plus the tender file.
+//
+// The directory lives under the system temp dir (ephemeral inside a
+// container), so workflow-svc and docgen-svc never need to share a
+// filesystem — which is what broke the compose deployment.
+//
+// The kind comes from the caller and ends up in a file name, so it is
+// sanitized: a kind of "../../etc/passwd" must not be able to place a
+// file outside the directory.
+func (s *Server) writeMaterialFiles(materials []inlineMaterial) (string, string, error) {
+	dir, err := os.MkdirTemp("", "docgen-materials-")
+	if err != nil {
+		return "", "", err
+	}
+	counts := map[string]int{}
+	var tenderPath string
+	for _, m := range materials {
+		kind := sanitizeKind(m.Kind)
+		counts[kind]++
+		path := filepath.Join(dir, fmt.Sprintf("%s_%d.txt", kind, counts[kind]))
+		if err := os.WriteFile(path, []byte(m.Text), 0o600); err != nil {
+			return "", "", err
+		}
+		if m.Kind == "tender" && tenderPath == "" {
+			tenderPath = path
+		}
+	}
+	if tenderPath == "" {
+		return "", "", errors.New("招标文件 (tender) 必填")
+	}
+	return dir, tenderPath, nil
+}
+
+// sanitizeKind reduces a material kind to something safe to use as a file
+// name component.
+func sanitizeKind(kind string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(kind) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_', r == '-':
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "material"
+	}
+	return b.String()
 }
 
 func (s *Server) buildPipeline() *core.Pipeline {
@@ -190,29 +325,71 @@ func (s *Server) buildPipeline() *core.Pipeline {
 
 func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		MaterialDir  string `json:"material_dir"`
-		RFPPath      string `json:"rfp_path"`
-		OutPath      string `json:"out_path"`
-		NoIllustrate bool   `json:"no_illustrate"`
-		NoAudit      bool   `json:"no_audit"`
-		Concurrency  int    `json:"concurrency"`
-		Budget       int    `json:"budget"`
+		MaterialDir  string           `json:"material_dir"`
+		Materials    []inlineMaterial `json:"materials"`
+		RFPPath      string           `json:"rfp_path"`
+		OutPath      string           `json:"out_path"`
+		NoIllustrate bool             `json:"no_illustrate"`
+		NoAudit      bool             `json:"no_audit"`
+		Concurrency  int              `json:"concurrency"`
+		Budget       int              `json:"budget"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON: " + err.Error()})
 		return
 	}
-	if req.MaterialDir == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "material_dir is required"})
+	if req.MaterialDir == "" && len(req.Materials) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "material_dir or materials is required"})
 		return
 	}
 
-	// 创建任务记录（先落库再派发，避免派发成功但落库失败导致 ghost task）。
+	// 路径白名单：先校验再建任务，避免留下一个永远 pending 的孤儿任务。
+	//
+	// 未指定 out_path 时落到 <writeRoot>/<task_id>/标书.docx —— 不能沿用
+	// core 里的 filepath.Join(material_dir, "标书.docx")，那会把写位置交给
+	// 调用方提供的 material_dir。
 	task := &store.TaskRecord{
 		ID:        uuid.New().String(),
 		Status:    "pending",
 		StartedAt: time.Now(),
 	}
+	outPath := req.OutPath
+	if outPath == "" {
+		outPath = filepath.Join(s.writeRoot, task.ID, "标书.docx")
+	}
+	var materialDir, rfpPath string
+	var err error
+	if len(req.Materials) > 0 {
+		// 内联材料：workflow-svc 把内容直接传过来（compose 模式下两个服务
+		// 是不同容器，/tmp 不共享，传路径过去根本读不到）。由本进程落到
+		// 自己的临时目录，路径可信，不需要再过读根校验。
+		materialDir, rfpPath, err = s.writeMaterialFiles(req.Materials)
+		if err != nil {
+			s.log.Error("generate: write materials failed", "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "write materials: " + err.Error()})
+			return
+		}
+	} else {
+		materialDir, rfpPath, err = s.resolveInputPaths(req.MaterialDir, req.RFPPath)
+		if err != nil {
+			s.log.Warn("generate: rejected path", "err", err.Error())
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	outPath, err = s.resolveOutputPath(outPath)
+	if err != nil {
+		s.log.Warn("generate: rejected out_path", "err", err.Error())
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if err := safepath.EnsureDir(filepath.Dir(outPath)); err != nil {
+		s.log.Error("generate: create output dir failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "create output dir: " + err.Error()})
+		return
+	}
+
+	// 创建任务记录（先落库再派发，避免派发成功但落库失败导致 ghost task）。
 	if err := s.store.SaveTask(r.Context(), task); err != nil {
 		s.log.Error("generate: save task failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "save task: " + err.Error()})
@@ -221,9 +398,9 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 
 	payload := taskq.GeneratePayload{
 		TaskID:       task.ID,
-		MaterialDir:  req.MaterialDir,
-		RFPPath:      req.RFPPath,
-		OutPath:      req.OutPath,
+		MaterialDir:  materialDir,
+		RFPPath:      rfpPath,
+		OutPath:      outPath,
 		NoIllustrate: req.NoIllustrate,
 		NoAudit:      req.NoAudit,
 		Concurrency:  req.Concurrency,
@@ -281,11 +458,19 @@ func (s *Server) runPipeline(ctx context.Context, taskID string, p taskq.Generat
 		_ = s.store.UpdateTask(ctx, rec)
 	}
 
+	// 再校验一次：队列里的 payload 可能来自旧版本，或者任何能写 Redis 的
+	// 东西都能伪造一个任务。请求入口已经拦过一次，这里是最后一道闸。
+	materialDir, rfpPath, outPath, perr := s.validatePaths(p.MaterialDir, p.RFPPath, p.OutPath)
+	if perr != nil {
+		s.log.Error("runPipeline: rejected path in payload", "task_id", taskID, "err", perr)
+		return nil, perr
+	}
+
 	pipe := s.buildPipeline()
 	opts := &core.GenerateOptions{
-		MaterialDir:  p.MaterialDir,
-		RFPPath:      p.RFPPath,
-		OutPath:      p.OutPath,
+		MaterialDir:  materialDir,
+		RFPPath:      rfpPath,
+		OutPath:      outPath,
 		Theme:        core.DefaultTheme(),
 		Concurrency:  p.Concurrency,
 		TotalBudget:  p.Budget,
@@ -365,8 +550,9 @@ func (s *Server) handleTaskStatus(w http.ResponseWriter, r *http.Request) {
 // that lets the system improve over time.
 //
 // POST /api/v1/docgen/learn
-//   { "chapters": [{"title","content","word_count"}],
-//     "industry": "IT", "rfp_type": "货物", "label": "won" }
+//
+//	{ "chapters": [{"title","content","word_count"}],
+//	  "industry": "IT", "rfp_type": "货物", "label": "won" }
 func (s *Server) handleLearn(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Chapters []struct {
@@ -468,8 +654,9 @@ func (s *Server) handlePatterns(w http.ResponseWriter, r *http.Request) {
 // between the workflow-svc pipeline and docgen-svc's assembler.
 //
 // POST /api/v1/docgen/render
-//   { "title": "投标文件", "format": "word",
-//     "chapters": [{"title","content","level","sort_order"}] }
+//
+//	{ "title": "投标文件", "format": "word",
+//	  "chapters": [{"title","content","level","sort_order"}] }
 func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Title    string `json:"title"`
@@ -674,6 +861,15 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "task has no output file", "status": rec.Status})
 		return
 	}
+	// 记录里的输出路径也必须在写根之内：老记录可能是在没有白名单的时候
+	// 写进去的，ServeFile 会老老实实地把那个文件吐出来。
+	outPath, err := safepath.ResolveUnderRoot(s.writeRoot, rec.OutputPath)
+	if err != nil {
+		s.log.Warn("download: rejected output path", "task_id", taskID, "err", err)
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "output file is outside the allowed directory"})
+		return
+	}
+	rec.OutputPath = outPath
 	s.log.Info("download", "task_id", taskID, "path", rec.OutputPath)
 	// Pick the right Content-Type so curl / browsers / the web client
 	// open the file with the correct handler. http.ServeFile does its
@@ -694,7 +890,7 @@ func (s *Server) handleAssemble(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TaskID       string `json:"task_id"`
 		BidPackageID string `json:"bid_package_id"`
-		Format       string `json:"format"`  // word (default) | pdf
+		Format       string `json:"format"` // word (default) | pdf
 		OutPath      string `json:"out_path"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -744,7 +940,16 @@ func (s *Server) handleAssemble(w http.ResponseWriter, r *http.Request) {
 	// through Word first because the source BidPackage is rich with
 	// ooxml-only structures (numbering, custom styles) that would
 	// be lossy to skip.
-	docxPath := req.OutPath
+	docxPath, err := safepath.ResolveUnderRoot(s.writeRoot, req.OutPath)
+	if err != nil {
+		s.log.Warn("assemble: rejected out_path", "err", err.Error())
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if err := safepath.EnsureDir(filepath.Dir(docxPath)); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "create output dir: " + err.Error()})
+		return
+	}
 	if docxPath == "" {
 		docxPath = fmt.Sprintf("标书_%s.docx", time.Now().Format("20060102_150405"))
 	}

@@ -2,17 +2,13 @@
 package middleware
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 
+	"github.com/bidwriter/shared/pkg/httperr"
 	"github.com/bidwriter/shared/pkg/logger"
 	"github.com/google/uuid"
 )
-
-type contextKey string
-
-const RequestIDKey contextKey = "rid"
 
 // RequestID middleware extracts or generates a request ID.
 func RequestID(next http.Handler) http.Handler {
@@ -21,7 +17,10 @@ func RequestID(next http.Handler) http.Handler {
 		if rid == "" {
 			rid = uuid.NewString()
 		}
-		ctx := context.WithValue(r.Context(), RequestIDKey, rid)
+		// Store under the shared logger key — logger.RequestIDFrom can
+		// only read that one. Writing to a local contextKey left every
+		// log line with an empty "rid" field.
+		ctx := logger.WithRequest(r.Context(), rid)
 		w.Header().Set("X-Request-ID", rid)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -49,7 +48,7 @@ func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 			defer func() {
 				if p := recover(); p != nil {
 					log.Error("panic recovered", slog.Any("panic", p))
-					http.Error(w, "internal server error", http.StatusInternalServerError)
+					httperr.InternalError(w, logger.RequestIDFrom(r.Context()))
 				}
 			}()
 			next.ServeHTTP(w, r)

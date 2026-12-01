@@ -18,10 +18,10 @@ import (
 
 // Generator 实现 core.Generator 接口。
 type Generator struct {
-	LLM         llm.Client
-	Store       store.Store
-	Log         *slog.Logger
-	Concurrency int  // 并发数，默认 10
+	LLM          llm.Client
+	Store        store.Store
+	Log          *slog.Logger
+	Concurrency  int // 并发数，默认 10
 	MaxRevisions int // 自审最大修订轮次，默认 2
 }
 
@@ -84,13 +84,21 @@ func (g *Generator) Generate(ctx context.Context, outline *core.Outline, profile
 	chapters := make([]core.Chapter, len(outline.Chapters))
 	for r := range results {
 		if r.err != nil {
-			log.Warn("generator: 章节生成失败，使用占位", "chapter", outline.Chapters[r.index].Title, "err", r.err)
+			// The raw error must not reach the deliverable: it can carry
+			// the upstream URL, the provider's response body and, in the
+			// worst case, credentials. The full error goes to the log
+			// (keyed by chapter id so it can be correlated); the document
+			// only says the chapter needs to be written by hand.
+			log.Warn("generator: 章节生成失败，使用占位",
+				"chapter_id", outline.Chapters[r.index].ID,
+				"chapter", outline.Chapters[r.index].Title,
+				"err", r.err)
 			chapters[r.index] = core.Chapter{
 				Spec: outline.Chapters[r.index],
 				Content: core.ChapterContent{
 					ID:        uuid.New(),
 					ChapterID: outline.Chapters[r.index].ID,
-					Markdown:  fmt.Sprintf("## %s\n\n[本章节生成失败，需手动补充]\n\n错误: %v\n", outline.Chapters[r.index].Title, r.err),
+					Markdown:  fmt.Sprintf("## %s\n\n[本章节生成失败，需手动补充]\n", outline.Chapters[r.index].Title),
 					WordCount: 0,
 				},
 			}

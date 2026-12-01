@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -156,4 +157,37 @@ func (r *byteSliceReader) Read(p []byte) (int, error) {
 
 func validUUID() string {
 	return "00000000-0000-0000-0000-000000000000"
+}
+
+// 契约：workflow-svc 必须把材料**内容**内联传给 docgen-svc，不能传目录
+// 路径 —— compose 模式下两者是两个容器，/tmp 不共享，路径在对面根本不存在。
+func TestCallDocgenGenerate_SendsMaterialsInline(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"task_id":"t-1"}`))
+	}))
+	defer srv.Close()
+
+	h := &MaterialHandlers{DocgenURL: srv.URL}
+	mats := []materialPayload{{Kind: "tender", Text: "招标正文"}, {Kind: "boq", Text: "清单"}}
+	if _, err := h.callDocgenGenerate(context.Background(), "tenant-1", map[string]any{
+		"materials": mats,
+	}); err != nil {
+		t.Fatalf("callDocgenGenerate: %v", err)
+	}
+
+	if _, ok := got["material_dir"]; ok {
+		t.Error("request still carries material_dir; the path would not resolve on the other side")
+	}
+	raw, ok := got["materials"].([]any)
+	if !ok || len(raw) != 2 {
+		t.Fatalf("materials = %#v, want 2 entries", got["materials"])
+	}
+	first, _ := raw[0].(map[string]any)
+	if first["kind"] != "tender" || first["text"] != "招标正文" {
+		t.Errorf("first material = %#v", first)
+	}
 }

@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/bidwriter/shared/pkg/httperr"
@@ -55,27 +53,22 @@ func (h *MaterialHandlers) generateFullBid(w http.ResponseWriter, r *http.Reques
 		_ = readJSON(r.Body, &req)
 	}
 
-	dir, rfpPath, err := h.materializeMaterials(r.Context(), bidJobID)
+	mats, err := h.collectMaterials(r.Context(), bidJobID)
 	if err != nil {
-		if dir != "" {
-			os.RemoveAll(dir)
-		}
-		h.Log.Error("materialize materials", slog.String("err", err.Error()))
+		h.Log.Error("collect materials", slog.String("err", err.Error()))
 		httperr.InvalidInput(w, rid, err.Error(), nil)
 		return
 	}
 
 	tenantID := r.Header.Get("X-Tenant-ID")
 	taskID, err := h.callDocgenGenerate(r.Context(), tenantID, map[string]any{
-		"material_dir":  dir,
-		"rfp_path":      rfpPath,
+		"materials":     mats,
 		"no_illustrate": req.NoIllustrate,
 		"no_audit":      req.NoAudit,
 		"concurrency":   req.Concurrency,
 		"budget":        req.Budget,
 	})
 	if err != nil {
-		os.RemoveAll(dir)
 		h.Log.Error("docgen generate", slog.String("err", err.Error()))
 		httperr.Write(w, http.StatusBadGateway, httperr.CodeInternalError,
 			"docgen-svc 调用失败: "+err.Error(), rid, nil)
@@ -85,66 +78,63 @@ func (h *MaterialHandlers) generateFullBid(w http.ResponseWriter, r *http.Reques
 	h.Log.Info("full bid generation dispatched",
 		slog.String("workflow_id", wfID.String()),
 		slog.String("task_id", taskID),
-		slog.String("material_dir", dir))
+		slog.Int("materials", len(mats)))
 
 	writeJSON(w, http.StatusAccepted, map[string]any{"data": map[string]any{
-		"task_id":      taskID,
-		"status":       "pending",
-		"material_dir": dir,
+		"task_id":   taskID,
+		"status":    "pending",
+		"materials": len(mats),
 	}})
 }
 
-// materializeMaterials 把 bid_materials 的 content_text 写成临时目录下的
-// 若干 .txt 文件，docgen-svc 的 ingest 阶段会扫描这个目录。
-// 返回目录路径与招标文件（tender）的路径。
-func (h *MaterialHandlers) materializeMaterials(ctx context.Context, bidJobID uuid.UUID) (string, string, error) {
+// materialDirMarker 是 workflow-svc 在材料临时目录里写的标记文件。
+// docgen-svc 只清理带这个标记的目录。
+const materialDirMarker = ".bid-materials"
+
+// materialPayload 是 workflow-svc 传给 docgen-svc 的材料内容。
+//
+// 走内联而不是传目录路径：compose 模式下 workflow-svc 与 docgen-svc 是两个
+// 容器，/tmp 不共享，传过去的路径在 docgen-svc 那边根本不存在。内容内联
+// 过来、由 docgen-svc 落到它自己的临时目录，两种部署形态都不需要共享
+// 文件系统。
+type materialPayload struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// collectMaterials 读取该 bid_job 已上传的所有材料内容。
+func (h *MaterialHandlers) collectMaterials(ctx context.Context, bidJobID uuid.UUID) ([]materialPayload, error) {
 	rows, err := h.Pool.Query(ctx,
 		`SELECT kind, content_text FROM bid_materials
 		 WHERE bid_job_id = $1 AND deleted_at IS NULL
 		 ORDER BY created_at ASC`, bidJobID)
 	if err != nil {
-		return "", "", fmt.Errorf("查询材料失败: %w", err)
+		return nil, fmt.Errorf("查询材料失败: %w", err)
 	}
 	defer rows.Close()
 
-	type material struct{ kind, text string }
-	var mats []material
+	var mats []materialPayload
+	hasTender := false
 	for rows.Next() {
-		var m material
-		if err := rows.Scan(&m.kind, &m.text); err != nil {
-			return "", "", fmt.Errorf("读取材料失败: %w", err)
+		var kind, text string
+		if err := rows.Scan(&kind, &text); err != nil {
+			return nil, fmt.Errorf("读取材料失败: %w", err)
 		}
-		mats = append(mats, m)
+		mats = append(mats, materialPayload{Kind: kind, Text: text})
+		if kind == "tender" {
+			hasTender = true
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return "", "", fmt.Errorf("读取材料失败: %w", err)
+		return nil, fmt.Errorf("读取材料失败: %w", err)
 	}
 	if len(mats) == 0 {
-		return "", "", fmt.Errorf("请先上传至少一条材料")
+		return nil, fmt.Errorf("请先上传至少一条材料")
 	}
-
-	dir, err := os.MkdirTemp("", "bid-"+bidJobID.String()+"-")
-	if err != nil {
-		return "", "", fmt.Errorf("创建临时目录失败: %w", err)
+	if !hasTender {
+		return nil, fmt.Errorf("招标文件 (tender) 必填")
 	}
-
-	var rfpPath string
-	counts := map[string]int{}
-	for _, m := range mats {
-		counts[m.kind]++
-		name := fmt.Sprintf("%s_%d.txt", m.kind, counts[m.kind])
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(m.text), 0o600); err != nil {
-			return dir, "", fmt.Errorf("写入材料失败: %w", err)
-		}
-		if m.kind == "tender" && rfpPath == "" {
-			rfpPath = path
-		}
-	}
-	if rfpPath == "" {
-		return dir, "", fmt.Errorf("招标文件 (tender) 必填")
-	}
-	return dir, rfpPath, nil
+	return mats, nil
 }
 
 // callDocgenGenerate POST /api/v1/docgen/generate，返回 task_id。

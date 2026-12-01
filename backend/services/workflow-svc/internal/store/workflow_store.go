@@ -17,10 +17,10 @@ import (
 )
 
 var (
-	ErrNotFound         = errors.New("workflow not found")
-	ErrVersionConflict  = errors.New("version conflict")
-	ErrActiveExists     = errors.New("an active workflow already exists for this project")
-	ErrInvalidState     = errors.New("invalid state transition")
+	ErrNotFound        = errors.New("workflow not found")
+	ErrVersionConflict = errors.New("version conflict")
+	ErrActiveExists    = errors.New("an active workflow already exists for this project")
+	ErrInvalidState    = errors.New("invalid state transition")
 )
 
 type Store struct {
@@ -96,28 +96,69 @@ func (s *Store) Create(ctx context.Context, req *model.CreateRequest, actorID uu
 	return wf, nil
 }
 
-func (s *Store) Get(ctx context.Context, id uuid.UUID) (*model.Workflow, error) {
+// bidViewCols / bidViewJoins build the enriched read used by Get and List.
+//
+// The workflow columns come from `workflows`; the trailing four are the
+// display fields the web client expects on every bid (project name,
+// industry, chapter progress). They live on `bid_jobs`, which is joined
+// in as a LATERAL ... LIMIT 1 because workflow_id is NOT unique there —
+// a plain JOIN would duplicate rows in the list response.
+//
+// `projects` is joined as the authoritative source for the project name
+// and industry; bid_jobs.project_name is only a snapshot taken at create
+// time, so it is the fallback for soft-deleted projects.
+const bidViewCols = `
+		w.id, w.tenant_id, w.project_id, w.status, w.current_step, w.error, w.metadata,
+		w.started_at, w.finished_at, w.created_by, w.version, w.created_at, w.updated_at,
+		COALESCE(p.name, bj.project_name, ''),
+		COALESCE(bj.industry, p.industry, ''),
+		COALESCE(bj.total_chapters, 0),
+		COALESCE(bj.done_chapters, 0)`
+
+const bidViewJoins = `
+		FROM workflows w
+		LEFT JOIN LATERAL (
+			SELECT bj.project_name, bj.industry, bj.total_chapters, bj.done_chapters
+			FROM bid_jobs bj
+			WHERE bj.workflow_id = w.id AND bj.deleted_at IS NULL
+			ORDER BY bj.created_at DESC
+			LIMIT 1
+		) bj ON TRUE
+		LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL`
+
+// scanner is satisfied by both pgx.Row and pgx.Rows.
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanBidView(s scanner) (*model.BidView, error) {
+	var v model.BidView
+	err := s.Scan(
+		&v.ID, &v.TenantID, &v.ProjectID, &v.Status, &v.CurrentStep, &v.Error, &v.Metadata,
+		&v.StartedAt, &v.FinishedAt, &v.CreatedBy, &v.Version, &v.CreatedAt, &v.UpdatedAt,
+		&v.ProjectName, &v.Industry, &v.TotalChapters, &v.DoneChapters,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (s *Store) Get(ctx context.Context, id uuid.UUID) (*model.BidView, error) {
 	tid, err := tenant.FromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	const q = `
-		SELECT id, tenant_id, project_id, status, current_step, error, metadata,
-		       started_at, finished_at, created_by, version, created_at, updated_at
-		FROM workflows
-		WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`
-	var w model.Workflow
-	err = s.pool.QueryRow(ctx, q, id, tid).Scan(
-		&w.ID, &w.TenantID, &w.ProjectID, &w.Status, &w.CurrentStep, &w.Error, &w.Metadata,
-		&w.StartedAt, &w.FinishedAt, &w.CreatedBy, &w.Version, &w.CreatedAt, &w.UpdatedAt,
-	)
+	q := `SELECT ` + bidViewCols + bidViewJoins + `
+		WHERE w.id = $1 AND w.tenant_id = $2 AND w.deleted_at IS NULL`
+	v, err := scanBidView(s.pool.QueryRow(ctx, q, id, tid))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return &w, err
+	return v, err
 }
 
-func (s *Store) List(ctx context.Context, projectID *uuid.UUID, status *model.State, limit int) ([]*model.Workflow, error) {
+func (s *Store) List(ctx context.Context, projectID *uuid.UUID, status *model.State, limit int) ([]*model.BidView, error) {
 	tid, err := tenant.FromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -125,31 +166,25 @@ func (s *Store) List(ctx context.Context, projectID *uuid.UUID, status *model.St
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	const q = `
-		SELECT id, tenant_id, project_id, status, current_step, error, metadata,
-		       started_at, finished_at, created_by, version, created_at, updated_at
-		FROM workflows
-		WHERE tenant_id = $1
-		  AND ($2::uuid IS NULL OR project_id = $2)
-		  AND ($3::text IS NULL OR status = $3)
-		  AND deleted_at IS NULL
-		ORDER BY created_at DESC
+	q := `SELECT ` + bidViewCols + bidViewJoins + `
+		WHERE w.tenant_id = $1
+		  AND ($2::uuid IS NULL OR w.project_id = $2)
+		  AND ($3::text IS NULL OR w.status = $3)
+		  AND w.deleted_at IS NULL
+		ORDER BY w.created_at DESC
 		LIMIT $4`
 	rows, err := s.pool.Query(ctx, q, tid, projectID, status, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*model.Workflow
+	var out []*model.BidView
 	for rows.Next() {
-		var w model.Workflow
-		if err := rows.Scan(
-			&w.ID, &w.TenantID, &w.ProjectID, &w.Status, &w.CurrentStep, &w.Error, &w.Metadata,
-			&w.StartedAt, &w.FinishedAt, &w.CreatedBy, &w.Version, &w.CreatedAt, &w.UpdatedAt,
-		); err != nil {
+		v, err := scanBidView(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, &w)
+		out = append(out, v)
 	}
 	return out, rows.Err()
 }
@@ -590,6 +625,7 @@ func contains(s, substr string) bool {
 	}
 	return false
 }
+
 // LookupBidJob finds the bid_job_id and rfp_document_id associated with a
 // workflow by querying the bid_jobs table.
 func (s *Store) LookupBidJob(ctx context.Context, workflowID uuid.UUID) (bidJobID, documentID uuid.UUID, err error) {

@@ -26,9 +26,9 @@ func newUUID() uuid.UUID { return uuid.New() }
 
 // MermaidRenderer 用 mmdc (mermaid-cli) 渲染流程图。
 type MermaidRenderer struct {
-	MmdcPath string // mmdc 命令路径，默认 "mmdc"
+	MmdcPath        string // mmdc 命令路径，默认 "mmdc"
 	PuppeteerConfig string // puppeteer 配置路径（禁用 sandbox 等）
-	LLM      llm.Client
+	LLM             llm.Client
 }
 
 func (r *MermaidRenderer) Type() core.FigureType { return core.FigureMermaid }
@@ -68,11 +68,11 @@ func (r *MermaidRenderer) Render(ctx context.Context, spec core.FigureSpec, them
 
 	// shell-out mmdc
 	args := []string{"-i", mmdFile, "-o", pngFile,
-			"-t", theme.Mermaid.Theme, "-b", "white", "-w", fmt.Sprintf("%d", theme.Chart.WidthPx)}
-		if r.PuppeteerConfig != "" {
-			args = append(args, "-p", r.PuppeteerConfig)
-		}
-		cmd := exec.CommandContext(ctx, mmdcPath, args...)
+		"-t", theme.Mermaid.Theme, "-b", "white", "-w", fmt.Sprintf("%d", theme.Chart.WidthPx)}
+	if r.PuppeteerConfig != "" {
+		args = append(args, "-p", r.PuppeteerConfig)
+	}
+	cmd := exec.CommandContext(ctx, mmdcPath, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("mermaid: mmdc failed: %w (output: %s)", err, string(output))
@@ -164,7 +164,7 @@ import matplotlib.pyplot as plt
 
 data = json.loads(%q)
 palette = %s
-plt.rcParams['font.sans-serif'] = ['%s', 'DejaVu Sans']
+plt.rcParams['font.sans-serif'] = [%q, 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False
 plt.figure(figsize=(%g, %g), dpi=%d)
 colors = palette
@@ -177,7 +177,7 @@ if 'series' in data:
 elif 'labels' in data and 'values' in data:
     plt.bar(data['labels'], data['values'], color=colors[:len(data['values'])])
 plt.title(%q, fontsize=14)
-plt.grid(linestyle='%s', alpha=0.3)
+plt.grid(linestyle=%q, alpha=0.3)
 plt.tight_layout()
 buf = sys.stdout.buffer
 plt.savefig(buf, format='png', dpi=%d)
@@ -186,21 +186,25 @@ plt.close()
 		spec.Caption, theme.Chart.GridStyle, theme.Chart.DPI)
 
 	cmd := exec.CommandContext(ctx, pythonPath, "-c", script)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	// stdout and stderr must stay separate: stdout carries the PNG bytes,
+	// and matplotlib routinely writes font warnings to stderr. Merging the
+	// two streams put that text in front of the PNG and corrupted every
+	// chart the customer received.
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("data_chart: python failed: %w (output: %s)", err, out.String())
+		return nil, fmt.Errorf("data_chart: python failed: %w (stderr: %s)", err, stderr.String())
 	}
 
-	if out.Len() == 0 {
-		return nil, fmt.Errorf("data_chart: no output from python")
+	if stdout.Len() == 0 {
+		return nil, fmt.Errorf("data_chart: no output from python (stderr: %s)", stderr.String())
 	}
 
 	return &core.Illustration{
 		ID:           uuid.New(),
 		SpecID:       spec.ID,
-		PNGBytes:     out.Bytes(),
+		PNGBytes:     stdout.Bytes(),
 		RenderEngine: "matplotlib",
 		WidthPx:      theme.Chart.WidthPx,
 		Status:       "ok",
@@ -257,10 +261,10 @@ func (r *AIImageRenderer) Render(ctx context.Context, spec core.FigureSpec, them
 	if err != nil || len(pngBytes) < 100 {
 		// 不是 base64 图片，生成占位图
 		return &core.Illustration{
-			ID:           uuid.New(),
-			SpecID:       spec.ID,
-			RenderEngine: "ai_image",
-			Status:       "placeholder",
+			ID:            uuid.New(),
+			SpecID:        spec.ID,
+			RenderEngine:  "ai_image",
+			Status:        "placeholder",
 			FallbackChain: "no_image_data→placeholder",
 		}, nil
 	}
@@ -385,7 +389,7 @@ func buildOOXMLTable(rows [][]string, theme *core.Theme) string {
 				sb.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>`)
 			}
 			sb.WriteString(`</w:tcPr>`)
-			sb.WriteString(fmt.Sprintf(`<w:p><w:r><w:rPr>`, ))
+			sb.WriteString(fmt.Sprintf(`<w:p><w:r><w:rPr>`))
 			if i == 0 {
 				sb.WriteString(fmt.Sprintf(`<w:color w:val="%s"/><w:b/>`, headerColor))
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/bidwriter/services/audit-svc/internal/store" // for sentinel errors (store.ErrNotFound) and ChapterInfo
 	"github.com/bidwriter/shared/pkg/httperr"
 	"github.com/bidwriter/shared/pkg/logger"
+	"github.com/bidwriter/shared/pkg/tenant"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -76,6 +77,11 @@ func (h *Handlers) Routes() http.Handler {
 // POST /api/v1/audit/bidjobs/{id}/report — trigger audit
 func (h *Handlers) triggerReport(w http.ResponseWriter, r *http.Request) {
 	rid := logger.RequestIDFrom(r.Context())
+	if _, err := tenant.FromContext(r.Context()); err != nil {
+		httperr.Unauthorized(w, rid)
+		return
+	}
+
 	bidJobID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		httperr.InvalidInput(w, rid, "invalid bid job id", nil)
@@ -90,7 +96,7 @@ func (h *Handlers) triggerReport(w http.ResponseWriter, r *http.Request) {
 	if req.Async {
 		go h.runAudit(r.Context(), bidJobID)
 		writeJSON(w, http.StatusAccepted, map[string]any{
-			"message":   "audit started in background",
+			"message":    "audit started in background",
 			"bid_job_id": bidJobID,
 		})
 		return
@@ -107,7 +113,11 @@ func (h *Handlers) triggerReport(w http.ResponseWriter, r *http.Request) {
 
 // runAudit executes the full audit pipeline.
 func (h *Handlers) runAudit(ctx context.Context, bidJobID uuid.UUID) (*model.AuditResult, error) {
-	ctx = context.Background()
+	// The audit pipeline can outlive the HTTP request (async mode), so it
+	// must not inherit the request's cancellation. It still needs the
+	// tenant and the request id, so keep the values and drop only the
+	// cancellation — a plain context.Background() would drop both.
+	ctx = context.WithoutCancel(ctx)
 
 	// Get bid job and chapters
 	data, err := h.Store.GetBidJobWithChapters(ctx, bidJobID)
@@ -182,6 +192,11 @@ func (h *Handlers) runAudit(ctx context.Context, bidJobID uuid.UUID) (*model.Aud
 // GET /api/v1/audit/bidjobs/{id}/report — get audit report
 func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
 	rid := logger.RequestIDFrom(r.Context())
+	if _, err := tenant.FromContext(r.Context()); err != nil {
+		httperr.Unauthorized(w, rid)
+		return
+	}
+
 	bidJobID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		httperr.InvalidInput(w, rid, "invalid bid job id", nil)
@@ -215,6 +230,11 @@ func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
 // POST /api/v1/audit/bidjobs/{id}/resolve — resolve an issue
 func (h *Handlers) resolveIssue(w http.ResponseWriter, r *http.Request) {
 	rid := logger.RequestIDFrom(r.Context())
+	if _, err := tenant.FromContext(r.Context()); err != nil {
+		httperr.Unauthorized(w, rid)
+		return
+	}
+
 	bidJobID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		httperr.InvalidInput(w, rid, "invalid bid job id", nil)

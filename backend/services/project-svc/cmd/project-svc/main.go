@@ -6,13 +6,14 @@
 //   - Soft delete + optimistic locking
 //
 // Endpoints (full contract in docs/api/rest.md):
-//   GET    /healthz
-//   GET    /readyz
-//   GET    /api/v1/projects
-//   POST   /api/v1/projects
-//   GET    /api/v1/projects/{id}
-//   PATCH  /api/v1/projects/{id}
-//   DELETE /api/v1/projects/{id}
+//
+//	GET    /healthz
+//	GET    /readyz
+//	GET    /api/v1/projects
+//	POST   /api/v1/projects
+//	GET    /api/v1/projects/{id}
+//	PATCH  /api/v1/projects/{id}
+//	DELETE /api/v1/projects/{id}
 package main
 
 import (
@@ -74,7 +75,7 @@ func run() error {
 
 	// Build router
 	router := h.Routes(middleware.Auth(verifier))
-	handler := middleware.RequestID(middleware.Logger(log)(router))
+	handler := middleware.RequestID(middleware.Recover(log)(middleware.Logger(log)(router)))
 
 	srv := &http.Server{
 		Addr:         cfg.HTTPAddr,
