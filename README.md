@@ -10,94 +10,19 @@
 
 ## 系统架构
 
+当前产品采用**本地单体架构**：单机单用户，业务逻辑在本地应用中运行，项目数据和生成文件保存在本机。用户可配置外部大模型 Provider；除模型请求外，业务数据默认不上传。
+
 ```mermaid
-flowchart TB
-    %% 客户端
-    subgraph CLIENT["客户端（Web / Desktop）"]
-        UP["上传 RFP + 材料"]
-        HIL["人在回路交互<br/>3 个暂停点"]
-        DL["下载 Word / PDF"]
-    end
-
-    %% API
-    API["API 网关<br/>Gin + JWT + 限流"]
-
-    %% 核心服务
-    subgraph SERVICES["核心服务"]
-        ORCH["编排服务<br/>状态机 + 调度 + HIL"]
-        KB["知识库服务<br/>检索 + 证据链 + pgvector"]
-        DOC["文档服务<br/>Word 模板 + 渲染"]
-        AUDIT["审计服务<br/>合规 + 一致性 + 废标项"]
-        TEMPLATE["模板服务<br/>Word 模板管理"]
-        BILLING["账单服务<br/>预算 + 交易记录"]
-        NOTIFY["通知服务<br/>邮件/钉钉/企微"]
-    end
-
-    %% 任务队列
-    subgraph QUEUES["任务队列（Asynq + Redis）"]
-        QP["planner-q"]
-        QC["chapter-q<br/>默认 10 并发"]
-        QA["auditor-q"]
-        QX["export-q"]
-    end
-
-    %% AI
-    subgraph AI["AI 路由层"]
-        LLM["LLM Router<br/>多 provider + Prompt 缓存"]
-    end
-
-    %% 图表
-    subgraph ILL["图表渲染层"]
-        M["Mermaid"]
-        IAI["DALL-E 3"]
-        MT["go-echarts"]
-        TB["自实现表格"]
-    end
-
-    %% 存储
-    subgraph STORE["存储"]
-        PG[("PostgreSQL<br/>元数据 + 向量")]
-        RD[("Redis<br/>队列 + 锁 + 缓存")]
-        S3[("S3 / MinIO<br/>章节 + 图表 + Word/PDF")]
-    end
-
-    %% 主流程
-    UP --> API
-    HIL --> API
-    API --> ORCH
-    API --> DOC
-    API --> KB
-    API --> AUDIT
-    API --> TEMPLATE
-    API --> BILLING
-    API --> NOTIFY
-
-    ORCH --> QP
-    ORCH --> QC
-    ORCH --> QA
-    ORCH --> QX
-
-    QC --> KB
-    QC --> LLM
-    QC --> ILL
-    QA --> LLM
-    QX --> DOC
-
-    LLM -.->|"HTTPS"| LLMEXT[("Claude / DeepSeek / GPT")]
-
-    ORCH --> PG
-    ORCH --> RD
-    KB --> PG
-    DOC --> S3
-    ILL --> S3
-
-    DOC --> DL
-
-    classDef external fill:#fff,stroke:#999,stroke-dasharray: 5 5
-    class LLMEXT external
+flowchart LR
+  User[本地用户] --> UI[Web UI / 桌面壳]
+  UI --> App[本地应用]
+  App --> Modules[项目 / 工作流 / 知识检索 / 审查 / 文档导出]
+  Modules --> DB[(本地数据库)]
+  Modules --> Files[(本地文件)]
+  Modules -. 配置后调用 .-> LLM[模型 Provider]
 ```
 
-> 主输出格式：**Word（.docx）**，PDF 为衍生品（LibreOffice headless 异步生成）。
+架构详情见[本地单体架构](docs/architecture.md)。仓库保留的 `backend/services/*` 是历史拆分后的代码目录，不表示当前产品要求部署微服务。
 
 ## 技术栈
 
